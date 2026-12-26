@@ -4,7 +4,7 @@ import xml.etree.ElementTree as ET
 
 FLUX = {
     "une": {"franceinfo": "https://www.francetvinfo.fr/titres.rss", "Le Monde": "https://www.lemonde.fr/rss/une.xml", "France 24": "https://www.france24.com/fr/rss", "Le Figaro": "https://www.lefigaro.fr/rss/figaro_actualites.xml", "Libération": "https://www.liberation.fr/arc/outboundfeeds/rss-all/?outputType=xml"},
-    "politique": {"franceinfo": "https://www.francetvinfo.fr/politique.rss", "Le Monde": "https://www.lemonde.fr/politique/rss_full.xml", "Le Figaro": "https://www.lefigaro.fr/rss/figaro_politique.xml", "Libération": "https://www.liberation.fr/arc/outboundfeeds/rss/category/politique/?outputType=xml", "BFMTV": "https://www.bfmtv.com/rss/politique/", "Europe 1": "https://www.europe1.fr/rss/politique.xml", "Le Point": "https://www.lepoint.fr/politique/rss.xml", "Valeurs actuelles": "https://www.valeursactuelles.com/politique/feed", "L'Humanité": "https://www.humanite.fr/sections/politique/feed", "L'Opinion": "https://feeds.feedburner.com/lopinion-politique"},
+    "politique": {"franceinfo": "https://www.francetvinfo.fr/politique.rss", "Le Monde": "https://www.lemonde.fr/politique/rss_full.xml", "Le Figaro": "https://www.lefigaro.fr/rss/figaro_politique.xml", "Libération": "https://www.liberation.fr/arc/outboundfeeds/rss/category/politique/?outputType=xml", "BFMTV": "https://www.bfmtv.com/rss/politique/"},
     "tech": {"Numerama": "https://www.numerama.com/feed/", "Next": "https://next.ink/feed/", "Frandroid": "https://www.frandroid.com/feed", "Le Monde": "https://www.lemonde.fr/pixels/rss_full.xml", "01net": "https://www.01net.com/feed/", "Clubic": "https://www.clubic.com/feed/news.rss"},
     "monde": {"franceinfo": "https://www.francetvinfo.fr/monde.rss", "Le Monde": "https://www.lemonde.fr/international/rss_full.xml", "RFI": "https://www.rfi.fr/fr/rss", "Courrier international": "https://www.courrierinternational.com/feed/all/rss.xml"},
     "economie": {"franceinfo": "https://www.francetvinfo.fr/economie.rss", "Le Monde": "https://www.lemonde.fr/economie/rss_full.xml", "Le Figaro": "https://www.lefigaro.fr/rss/figaro_economie.xml", "BFM Business": "https://www.bfmtv.com/rss/economie/"},
@@ -50,7 +50,7 @@ def lire(job):
                 out.append({"titre": titre, "extrait": propre(v.get("description") or v.get("summary"), 220), "source": source, "date": d.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), "lien": lien})
         out.sort(key=lambda x: x["date"], reverse=True)
         print(f"{'OK ' if out else 'VIDE'} {theme:10} {source:26} {len(out)}")
-        return theme, out[:8]
+        return theme, out[:15]
     except Exception as e:
         print(f"KO  {theme:10} {source:26} {type(e).__name__} {str(e)[:90]}")
         return theme, []
@@ -68,11 +68,11 @@ for t, l in res.items():
         if k not in vu:
             vu.add(k)
             garde.append(x)
-    # Six titres au plus par média, pour qu'un gros flux n'écrase pas les autres.
+    # Quinze titres au plus par média, pour qu'un gros flux n'écrase pas les autres.
     rang = {}
     for x in garde:
         rang[x["source"]] = x["n"] = rang.get(x["source"], 0) + 1
-    res[t] = [{k: v for k, v in x.items() if k != "n"} for x in garde if x["n"] <= 6][:40]
+    res[t] = [{k: v for k, v in x.items() if k != "n"} for x in garde if x["n"] <= 15][:80]
 print({t: len(l) for t, l in res.items()})
 if sum(map(len, res.values())) < 20:
     sys.exit("Trop peu de titres : on garde la version précédente.")
