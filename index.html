@@ -181,7 +181,14 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   <label class="consent" id="calRow" hidden><input id="cal" type="checkbox" role="switch"><span><strong style="color:var(--ink)">Lire mon agenda Google.</strong> Quand tu l'interroges, les titres, horaires et lieux demandés sont envoyés à Google Gemini. Les agendas professionnels Microsoft ne sont pas lus.</span></label>
   <div><label class="lab" for="attn">Quand Clint répond</label>
   <select id="attn"><option value="nom">Quand je dis « Clint »</option><option value="tout">À tout ce qu'il entend</option></select>
-  <p class="help">Avec « Clint », tu peux enchaîner sans répéter son prénom pendant 15 secondes, ou toucher la sphère. Le micro reste ouvert : coupe-le pour une conversation privée.</p></div>
+  <p class="help">Avec « Clint », tu peux enchaîner sans répéter son prénom pendant 15 secondes, ou toucher la sphère.</p></div>
+  <div><label class="lab" for="idle">Pause automatique du micro</label>
+  <select id="idle"><option value="1">Après 1 minute sans échange</option><option value="3">Après 3 minutes sans échange</option><option value="10">Après 10 minutes sans échange</option><option value="0">Jamais</option></select>
+  <p class="help">En pause, plus aucun son ne part chez Google et Clint n'entend plus son prénom : touche la sphère ou la bulle pour reprendre. Avant la pause, le micro envoie tout ce qu'il entend. Si Clint te suit dans tes applis, il continue de voir l'écran.</p></div>
+  <div id="fast" hidden><span class="lab">Lancer Clint d'un geste</span>
+  <button type="button" class="main alt" id="fTile">Ajouter la tuile</button>
+  <button type="button" class="main alt" id="fAss" style="margin-top:10px">Bouton d'alimentation</button>
+  <p class="help">La tuile s'ajoute dans le volet du haut de l'écran. Pour le bouton d'alimentation, choisis Clint comme assistant par défaut : il remplacera Gemini pour ce geste.</p></div>
   <div><label class="lab" for="every">Contrôle automatique, si l'image change</label>
   <select id="every"><option value="10">Toutes les 10 s</option><option value="20">Toutes les 20 s</option><option value="45">Toutes les 45 s</option><option value="0">Seulement quand je le demande</option></select></div>
   <div><label class="lab" for="vol">Volume de sa voix</label><select id="vol"><option value="1">Normal</option><option value="1.8">Fort</option><option value="3">Très fort, pour dehors ou en voiture</option></select></div>
@@ -237,14 +244,14 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 const $=id=>document.getElementById(id);
 const APP=window.ClintApp||null; // présent seulement dans l'appli Android
 const ENDPOINT="wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=";
-const VERSION=24;
+const VERSION=25;
 const DEFAULT_MODEL="gemini-4-live";
 const store={get(k,d){try{return localStorage.getItem("cp_"+k)??d}catch{return d}},set(k,v){try{localStorage.setItem("cp_"+k,v)}catch{}}};
 
 /* ---------- Réglages ---------- */
 // Remet une seule fois la voix Puck, choisie par l'utilisateur, sur les appareils réglés avant. Un choix fait ensuite est respecté.
 if(!store.get("voiceV3","")){store.set("voiceV3","1");store.set("voice","Puck")}
-for(const [id,d] of [["app","Excel"],["proc",""],["key",""],["every","20"],["attn","nom"],["vol","1.8"],["voice","Puck"],["model",DEFAULT_MODEL]]){
+for(const [id,d] of [["app","Excel"],["proc",""],["key",""],["every","20"],["attn","nom"],["idle","3"],["vol","1.8"],["voice","Puck"],["model",DEFAULT_MODEL]]){
   $(id).value=store.get(id,d);
   $(id).addEventListener("change",()=>store.set(id,$(id).value.trim()));
 }
@@ -984,17 +991,19 @@ function play(s,data){
 function hush(s){for(const x of s.srcs){try{x.stop()}catch{}}s.srcs.clear();s.playAt=0}
 
 /* ---------- Sphère animée (WebGL) ---------- */
-const ORB={attend:"Connexion…",coupe:"Micro coupé",ecoute:"Je t'écoute",veille:"Dis « Clint » pour me parler",analyse:"J'analyse…",parle:"Je te réponds"};
+const ORB={attend:"Connexion…",coupe:"Micro coupé",pause:"En pause, touche-moi",ecoute:"Je t'écoute",veille:"Dis « Clint » pour me parler",analyse:"J'analyse…",parle:"Je te réponds"};
 const PAL={ // trois couleurs mélangées, puis vitesse du fluide
   repos:[[.04,.30,.45],[.17,.78,.68],[1,.55,.40],.5],
   veille:[[.04,.22,.34],[.13,.52,.50],[.45,.70,.68],.35],
   ecoute:[[.02,.33,.50],[.15,.82,.70],[.80,1,.92],.7],
   analyse:[[.42,.14,.05],[1,.62,.18],[1,.92,.62],2.2],
   parle:[[.78,.12,.34],[1,.42,.30],[1,.80,.55],1.2],
+  pause:[[.10,.15,.19],[.18,.28,.34],[.34,.46,.52],.12],
   coupe:[[.13,.19,.23],[.24,.32,.37],[.38,.47,.52],.2],
   attend:[[.08,.18,.25],[.25,.42,.50],[.60,.74,.80],1.4]};
 const FRAG=`precision highp float;uniform vec2 r;uniform float t,l;uniform vec3 a,b,c;
-float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float e(float x){x=mod(x,289.);return mod((34.*x+1.)*x,289.);}
+float h(vec2 p){return fract(e(e(p.x)+p.y)/41.);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
 float f(vec2 p){float v=0.,w=.5;for(int i=0;i<2;i++){v+=w*n(p);p=p*1.9+7.1;w*=.42;}return v;}
 void main(){vec2 u=(2.*gl_FragCoord.xy-r)/r.y;float d=length(u);vec2 q=u/max(d,.001);
@@ -1034,6 +1043,7 @@ const calm=matchMedia("(prefers-reduced-motion: reduce)");
     const s=S;let st="repos",v=0;
     if(s&&!$("live").hidden){
       if(s.srcs.size){st="parle";s.an.getFloatTimeDomainData(wave);let e=0;for(const x of wave)e+=x*x;v=Math.sqrt(e/1024)*5}
+      else if(s.paused&&!s.resuming&&!speaking(s))st="pause";
       else if(!s.ready)st="attend";
       else if(speaking(s))st="analyse";
       else if(s.muted)st="coupe";
@@ -1061,19 +1071,48 @@ const NAME=/(^|[^a-z])([ckg]l+[iy]+n+t?e?s?|clean|quint|kleen)(?![a-z])/;
 const always=()=>$("attn").value==="tout";
 const awake=s=>always()||Date.now()<s.until;
 const listening=s=>s.open||awake(s);
-function ask(s,t){s.open=true;return send(s,{realtimeInput:{text:t}})} // demande venant de l'application : la réponse est attendue
-function wakeUp(s){s.until=Date.now()+FOLLOW}
-function opened(s){s.open=true;const b=s.buf;s.buf=[];for(const f of b)f()}
+// Demande venant de l'application : la réponse est attendue. Un contrôle automatique ne rallume pas le micro.
+function ask(s,t,auto){
+  if(!auto){s.at=Date.now();s.auto=false;if(s.paused)resume(s)}
+  s.open=true;
+  if(!s.ready&&!auto){s.later.push(t);return true}
+  return send(s,{realtimeInput:{text:t}});
+}
+function wakeUp(s){s.at=Date.now();s.until=s.at+FOLLOW;if(s.paused)resume(s)}
+// Sans échange pendant un moment, le micro est rendu au téléphone : plus aucun son ne part chez Google.
+function pause(s){
+  s.paused=true;s.mic=0;s.buf=[];s.text="";s.doneAt=0;s.until=0;s.open=false;
+  send(s,{realtimeInput:{audioStreamEnd:true}});
+  s.src.disconnect();s.src.mediaStream.getTracks().forEach(t=>t.stop());s.streams=s.streams.filter(x=>x!==s.src.mediaStream);
+  if(s.kind==="talk"){const w=s.ws;s.ws=null;s.ready=false;w?.close()}
+  micUI(true);APP?.paused?.(true);wake?.release?.();wake=null;
+}
+async function resume(s){
+  if(s.resuming)return;
+  s.resuming=true;
+  if(s.kind==="talk"&&!s.ws){s.retry=0;connect(s)}
+  try{
+    const a=await navigator.mediaDevices.getUserMedia(MIC);
+    if(S!==s){a.getTracks().forEach(t=>t.stop());return}
+    listen(s,a);s.paused=false;s.muted=false;s.at=Date.now();s.until=s.at+FOLLOW;
+    micUI(false);APP?.paused?.(false);lockScreen();
+  }catch(e){
+    if(S===s){end();fail("Le micro n'a pas pu se rallumer. Relance la discussion.\nDétail : "+e.message)}
+  }finally{s.resuming=false}
+}
+function opened(s){s.at=Date.now();s.auto=false;s.open=true;const b=s.buf;s.buf=[];for(const f of b)f()}
 // Exécute tout de suite si on lui parle ; sinon garde de côté, au cas où son prénom arrive avec un léger retard.
 function gate(s,f){if(listening(s))f();else if(s.buf.length<600)s.buf.push(f)}
 function heard(s,t){
   if(s.doneAt&&Date.now()-s.doneAt>2500){s.buf=[];s.text="";s.doneAt=0}
   const late=s.doneAt;s.doneAt=0;s.text+=t;
-  if(!listening(s))s.buf.push(()=>log("Moi",t));else{s.open=true;log("Moi",t);return}
+  if(!listening(s))s.buf.push(()=>log("Moi",t));else{s.at=Date.now();s.auto=false;s.open=true;log("Moi",t);return}
   // Prénom transcrit juste après la fin de sa réponse : on la joue quand même.
   if(NAME.test(flat(s.text))){opened(s);if(late&&s.spoke)turnDone(s)}else if(late)s.doneAt=late;
 }
 function turnDone(s){
+  if(listening(s)&&!s.auto)s.at=Date.now();
+  s.auto=false;
   if(listening(s)&&s.spoke)s.until=Date.now()+Math.max(0,s.playAt-s.ac.currentTime)*1000+FOLLOW;
   if(listening(s)){s.buf=[];s.text=""}else s.doneAt=Date.now();
   s.open=false;s.spoke=false;
@@ -1112,6 +1151,7 @@ function receive(s,m){
     s.ready=true;
     if(!s.greeted){s.greeted=true;s.busy=true;s.busyAt=Date.now();
       frame(s);ask(s,s.kind==="app"?"Dis en une phrase que tu es là et que je peux aller dans mon appli, tu me suis. Ne décris pas encore l'écran.":s.kind==="talk"&&FILE?"Dis en une phrase que tu as bien reçu mon tableau et de quoi il parle, puis demande-moi ce que je veux vérifier.":s.kind==="talk"?"Salue-moi comme un collègue qui me retrouve, en une phrase. Si vous avez déjà discuté, reprends le fil naturellement ; sinon dis que tu es Clint et engage la conversation.":"Dis « Salut, c'est Clint » avec une petite touche d'humour, puis dis en une phrase ce que tu vois à l'écran et quelle est la première étape.")}
+    for(const t of s.later.splice(0))ask(s,t);
     return;
   }
   if(m.sessionResumptionUpdate?.resumable&&m.sessionResumptionUpdate.newHandle)s.handle=m.sessionResumptionUpdate.newHandle;
@@ -1148,7 +1188,7 @@ function closed(s,e){
 /* ---------- Image ---------- */
 function frame(s){
   if(s.kind==="app"){
-    const d=APP.frame();if(!d)return false;
+    const d=APP.frame();if(!d||(s.paused&&d===s.raw))return false;
     if(d!==s.raw){s.raw=d;const im=new Image();im.onload=()=>{s.shot=im};im.src="data:image/jpeg;base64,"+d}
     return send(s,{realtimeInput:{video:{mimeType:"image/jpeg",data:d}}});
   }
@@ -1172,13 +1212,14 @@ function verify(auto){
   const s=S;if(!s?.ready||s.kind==="talk")return;
   s.last=Date.now();s.ref=thumb(s);frame(s);
   if(!auto)hush(s);
-  s.busy=true;s.busyAt=Date.now();
-  ask(s,auto?"[CONTRÔLE AUTO] Regarde la dernière image.":"Vérifie l'étape que je viens de faire : est-ce correct ? Sinon, où est l'erreur et comment la corriger ?");
+  s.busy=true;s.busyAt=Date.now();s.auto=auto;
+  ask(s,auto?"[CONTRÔLE AUTO] Regarde la dernière image.":"Vérifie l'étape que je viens de faire : est-ce correct ? Sinon, où est l'erreur et comment la corriger ?",auto);
   if(!auto)log("Moi","Vérifie mon étape",true);
 }
 // Cadencé par le micro et non par setInterval : les navigateurs ralentissent les minuteries des onglets masqués.
 function tick(s){
-  const now=Date.now();
+  const now=Date.now(),idle=$("idle").value*6e4;
+  if(idle&&!s.paused&&s.ready&&now-s.at>idle&&!speaking(s))pause(s);
   if(!s.ready||s.kind==="talk"||now-s.frameAt<1000)return;
   s.frameAt=now;frame(s);
   const ev=+$("every").value*1000;
@@ -1198,18 +1239,21 @@ window.clintReady=(kind,okay,msg)=>{
 window.clintStop=msg=>{if(S)end();if(msg)fail(msg)};
 window.clintBubble=on=>{const h=document.documentElement.classList;h.toggle("bulle",on);h.remove("ouverte");for(const d of document.querySelectorAll("dialog[open]"))if(on)d.close();if(!on)showCard()};
 function unfold(){const o=document.documentElement.classList.toggle("ouverte");APP.size(o)}
+const MIC={audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}};
+function listen(s,a){s.streams.push(a);s.src=s.ac.createMediaStreamSource(a);s.src.connect(s.node)}
 async function start(kind){
   fail("");
   if(APP&&kind==="scr")kind="app";
   if(!$("key").value.trim()){$("need").hidden=false;$("cfg").showModal();$("key").focus();return}
   if(!$("ok").checked)return fail("Active l'interrupteur de confidentialité avant de commencer.");
+  store.set("okd","1");
   if(!navigator.mediaDevices)return fail("Caméra et micro indisponibles : la page doit être ouverte en https.");
-  for(const id of ["app","proc","key","every","attn","vol","voice","model"])store.set(id,$(id).value.trim());
+  for(const id of ["app","proc","key","every","attn","idle","vol","voice","model"])store.set(id,$(id).value.trim());
   if(APP&&kind!=="cam"&&prepared!==kind){$("goTalk").disabled=$("goScr").disabled=true;APP.prepare(kind);return}
   prepared="";
   $("goCam").disabled=$("goScr").disabled=$("goTalk").disabled=$("goFile").disabled=true;
   const cv=document.createElement("canvas"),t=document.createElement("canvas");t.width=64;t.height=36;
-  const s={kind,vad:true,until:0,open:false,buf:[],text:"",doneAt:0,spoke:false,hd:kind!=="talk",handle:null,ready:false,busy:false,busyAt:0,retry:0,srcs:new Set(),playAt:0,frameAt:0,last:Date.now(),voiceAt:0,mic:0,muted:false,ref:null,streams:[],cv,cx:cv.getContext("2d"),tx:t.getContext("2d",{willReadFrequently:true})};
+  const s={kind,at:Date.now(),paused:false,resuming:false,auto:false,later:[],vad:true,until:0,open:false,buf:[],text:"",doneAt:0,spoke:false,hd:kind!=="talk",handle:null,ready:false,busy:false,busyAt:0,retry:0,srcs:new Set(),playAt:0,frameAt:0,last:Date.now(),voiceAt:0,mic:0,muted:false,ref:null,streams:[],cv,cx:cv.getContext("2d"),tx:t.getContext("2d",{willReadFrequently:true})};
   S=s;status("Autorisations…");
   try{
     s.ac=new (window.AudioContext||window.webkitAudioContext)();s.ac.resume();
@@ -1221,17 +1265,16 @@ async function start(kind){
       ?await navigator.mediaDevices.getDisplayMedia({video:{frameRate:5},audio:false})
       :await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}}});
     if(v)s.streams.push(v);
-    const a=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
-    s.streams.push(a);
+    const a=await navigator.mediaDevices.getUserMedia(MIC);
     if(v){v.getVideoTracks()[0].onended=()=>{if(S===s)end()};$("vid").srcObject=v;await $("vid").play()}
     const url=URL.createObjectURL(new Blob([WORKLET],{type:"text/javascript"}));
     await s.ac.audioWorklet.addModule(url);URL.revokeObjectURL(url);
-    const node=new AudioWorkletNode(s.ac,"cap"),mute=s.ac.createGain();mute.gain.value=0;
-    s.ac.createMediaStreamSource(a).connect(node);node.connect(mute).connect(s.ac.destination);
+    const node=s.node=new AudioWorkletNode(s.ac,"cap"),mute=s.ac.createGain();mute.gain.value=0;
+    listen(s,a);node.connect(mute).connect(s.ac.destination);
     node.port.onmessage=e=>{
       if(S!==s)return;
       s.mic=e.data.rms;
-      if(!s.muted){
+      if(!s.muted&&!s.paused){
         if(e.data.rms>.02)s.voiceAt=Date.now();
         send(s,{realtimeInput:{audio:{mimeType:"audio/pcm;rate=16000",data:b64(e.data.pcm)}}});
       }
@@ -1280,21 +1323,31 @@ async function boot(){
   // GitHub et le téléphone gardent d'anciennes pages : on compare avec la version en ligne et on recharge une fois si besoin.
   try{
     const v=(await (await fetch("version.json?"+Date.now(),{cache:"no-store",signal:AbortSignal.timeout(2500)})).json()).version;
-    if(v>VERSION&&!S&&sessionStorage.getItem("cp_maj")!==String(v)){sessionStorage.setItem("cp_maj",v);location.replace(location.pathname+"?v="+v);return}
+    if(v>VERSION&&!S&&!$("goTalk").disabled&&sessionStorage.getItem("cp_maj")!==String(v)){sessionStorage.setItem("cp_maj",v);location.replace(location.pathname+"?v="+v);return}
   }catch{}
-  if(!S&&$("auto").checked&&$("key").value&&!document.hidden){$("ok").checked=true;start("talk")}
+  if(!S&&!$("goTalk").disabled&&$("auto").checked&&$("key").value&&!document.hidden){$("ok").checked=true;start("talk")}
 }
 const showVer=()=>$("ver").textContent="Voix : "+$("voice").selectedOptions[0].textContent+" · version "+VERSION;
 $("voice").addEventListener("change",showVer);showVer();
 boot();
 window.clintFile();
+// Bouton d'alimentation ou tuile des réglages rapides : lance la discussion, ou réveille celle en cours.
+window.clintTalk=()=>{
+  if(!APP?.wanted?.())return;
+  if(S){navigator.vibrate?.(15);wakeUp(S);return}
+  if($("goTalk").disabled)return;
+  if(store.get("okd","")==="1")$("ok").checked=true;
+  start("talk");
+};
+window.clintTalk();
+$("fast").hidden=!APP?.assistant;$("fAss").onclick=()=>APP.assistant();$("fTile").onclick=()=>APP.tile();
 $("stop").onclick=end;
 $("check").onclick=()=>verify(false);
 $("back").onclick=()=>APP?.open();
 $("orb").onclick=()=>{if(APP&&document.documentElement.classList.contains("bulle")){if(S)wakeUp(S);return unfold()}
   if(!S)return;navigator.vibrate?.(15);wakeUp(S);if(S.kind!=="talk")verify(false)};
 $("mic").onclick=()=>{
-  if(!S)return;S.muted=!S.muted;
+  if(!S)return;if(S.paused)return wakeUp(S);S.muted=!S.muted;
   if(S.muted)send(S,{realtimeInput:{audioStreamEnd:true}});
   micUI(S.muted);
 };

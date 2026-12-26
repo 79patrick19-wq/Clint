@@ -66,12 +66,26 @@ public class ClintService extends Service {
         return START_NOT_STICKY;
     }
 
+    private String title;
+
+    /** Tient la notification à jour. Un nouveau démarrage au premier plan serait refusé quand Clint est en bulle. */
+    void paused(boolean on) {
+        if (finished) return;
+        String t = !on ? title : projection == null ? "Clint en pause, micro coupé" : "Micro coupé, Clint voit ton écran";
+        getSystemService(NotificationManager.class).notify(ID, notification(t));
+    }
+
     private void foreground(int types, String text) {
+        title = text;
+        startForeground(ID, notification(text), types);
+    }
+
+    private Notification notification(String text) {
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(CANAL, "Session en cours", NotificationManager.IMPORTANCE_LOW));
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, ClintService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
-        Notification n = new Notification.Builder(this, CANAL)
+        return new Notification.Builder(this, CANAL)
                 .setSmallIcon(R.drawable.ic_notif)
                 .setContentTitle(text)
                 .setContentText("Touche pour ouvrir Clint")
@@ -79,7 +93,6 @@ public class ClintService extends Service {
                 .setOngoing(true)
                 .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_notif), "Arrêter", stop).build())
                 .build();
-        startForeground(ID, n, types);
     }
 
     void startScreen(int result, Intent data) {

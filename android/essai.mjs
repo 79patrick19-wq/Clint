@@ -76,6 +76,18 @@ try{
   const tl=adb("logcat","-d","-v","epoch","-s","Clint").split("\n"),at=x=>+tl.filter(l=>l.includes(x)).at(-1)?.trim().split(/\s+/)[0],own=Math.round((at("bulle prête")-at("départ de Clint"))*1000);
   ok("bulle rapide",own>=0&&own<3000,`après ${own} ms dans l'appli`);
   const m=await js("T.a");await nap(3000);ok("micro en discussion",await js("T.a")-m>30);shot("6-discussion");
+  // Pause automatique, bulle à l'écran : micro rendu au téléphone, puis rallumé en touchant la bulle
+  const notif=()=>sh("dumpsys","notification","--noredact");
+  await js("S.at=1;1");ok("pause automatique",await until("S.paused&&T.ws.readyState===3"),await js("JSON.stringify([S.paused,S.ready,S.busy])"));
+  const z=await js("T.a");await nap(3000);ok("aucun son envoyé en pause",await js("T.a")===z&&await js("S.streams.length===0"));ok("notification de pause",/Clint en pause, micro coupé/.test(notif()));shot("12-pause");
+  sh("input","tap","921","1481");ok("la bulle rallume le micro",await until(`!S.paused&&S.ready&&T.a>${z}+20`,15000),await js("JSON.stringify([S?.paused,S?.ready,T.a])"));ok("notification à jour",/Clint t'écoute/.test(notif()));
+  await js("unfold();1");await nap(800);
+  // Bouton d'alimentation : Clint choisi comme assistant
+  sh("cmd","role","add-role-holder","--user","0","android.app.role.ASSISTANT",P);ok("accepté comme assistant",sh("cmd","role","get-role-holders","--user","0","android.app.role.ASSISTANT").includes(P));
+  await js("S.at=1;1");await until("S.paused");sh("input","keyevent","KEYCODE_ASSIST");ok("geste : réveil sans quitter l'appli",await until("!S.paused&&S.ready",15000)&&await js("document.documentElement.classList.contains('bulle')"));
+  await js("end();1");await nap(1500);sh("input","keyevent","KEYCODE_HOME");await nap(1500);sh("input","keyevent","KEYCODE_ASSIST");ok("geste : lance la discussion",await until("!!S&&S.ready&&S.kind==='talk'",20000),await js("document.getElementById('err').innerText"));
+  await js("end();1");await nap(1500);sh("input","keyevent","KEYCODE_HOME");await nap(1500);sh("cmd","statusbar","add-tile",P+"/.Tuile");await nap(2500);sh("cmd","statusbar","click-tile",P+"/.Tuile");ok("tuile : lance la discussion",await until("!!S&&S.ready",20000));
+  sh("cmd","statusbar","collapse");sh("input","keyevent","KEYCODE_HOME");await nap(3000);ok("bulle après la tuile",await bubble());
   // Outils du téléphone
   const tool=async(name,args)=>{await js("T.r=null;1");await js(`T.ws.say({toolCall:{functionCalls:[{id:"x",name:${JSON.stringify(name)},args:${JSON.stringify(args)}}]}})`);await until("!!T.r");return js("T.r")};
   const w=await tool("meteo",{ville:"Valenciennes"});ok("météo réelle",w.jours?.length===5&&typeof w.maintenant?.temperature_2m==="number",JSON.stringify(w).slice(0,200));
@@ -107,7 +119,7 @@ try{
   ok("retour du choix, session gardée",await js("!!S&&!document.documentElement.classList.contains('bulle')"));
   ok("Clint toujours là",await until("T.ws.readyState===1&&!!window.S||T.a>0"));
   // Captures réduites dans le journal, lisibles sans télécharger d'archive.
-  for(const n of ["1-accueil","2-bulle","4-panneau","5-deplace","7-session","6-discussion","8-fiche-bulle","9-fiche"]){
+  for(const n of ["1-accueil","2-bulle","4-panneau","5-deplace","7-session","6-discussion","12-pause","8-fiche-bulle","9-fiche"]){
     const d=readFileSync(`${out}/${n}.png`).toString("base64");
     const j=await js(`new Promise(r=>{const i=new Image();i.onload=()=>{const c=document.createElement("canvas");c.width=400;c.height=400*i.height/i.width;c.getContext("2d").drawImage(i,0,0,c.width,c.height);r(c.toDataURL("image/jpeg",.6).split(",")[1])};i.src="data:image/png;base64,${d}"})`);
     console.log(`IMG ${n} ${j}`);

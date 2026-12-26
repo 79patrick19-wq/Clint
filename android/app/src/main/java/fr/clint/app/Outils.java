@@ -1,5 +1,10 @@
 package fr.clint.app;
 
+import android.app.StatusBarManager;
+import android.content.ComponentName;
+import android.graphics.drawable.Icon;
+import android.os.Build;
+import android.widget.Toast;
 import android.Manifest;
 import android.content.ContentResolver;
 import android.content.ContentUris;
@@ -101,6 +106,24 @@ final class Outils {
     static void permissions(Context c) {
         if (!start(c, new Intent("miui.intent.action.APP_PERM_EDITOR").putExtra("extra_pkgname", c.getPackageName()), "non").isEmpty())
             start(c, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + c.getPackageName())), "");
+    }
+
+    /** Android réserve ce choix à l'utilisateur : on ouvre seulement la bonne page de réglages. */
+    static void assistant(Context c) {
+        if (!start(c, new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS), "non").isEmpty())
+            start(c, new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS), "");
+    }
+
+    static void tile(Context c) {
+        if (Build.VERSION.SDK_INT < 33) {
+            Toast.makeText(c, "Ouvre le volet du haut, touche Modifier et ajoute « Parler à Clint ».", Toast.LENGTH_LONG).show();
+            return;
+        }
+        c.getSystemService(StatusBarManager.class).requestAddTileService(new ComponentName(c, Tuile.class), "Parler à Clint",
+                Icon.createWithResource(c, R.drawable.ic_notif), c.getMainExecutor(), r -> {
+                    if (r == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED)
+                        Toast.makeText(c, "La tuile est déjà dans le volet.", Toast.LENGTH_LONG).show();
+                });
     }
 
     static String mail(Context c, String uri) {

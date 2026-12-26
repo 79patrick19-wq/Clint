@@ -444,6 +444,19 @@ final class Hub {
     // ---------------------------------------------------------------- fichier partagé vers Clint
 
     private String shared;
+    private volatile boolean wanted;
+
+    /** Geste de lancement. Rend false s'il faut d'abord ouvrir l'écran de Clint. */
+    boolean talk() {
+        wanted = true;
+        if (!active || web == null) return false;
+        deliver();
+        return true;
+    }
+
+    /** Appelé aussi quand l'écran est ouvert : Android refuse de démarrer le micro avant. */
+    void deliver() { if (wanted) js("window.clintTalk&&window.clintTalk()"); }
+
 
     void receive(Intent i) {
         if (i == null) return;
@@ -498,6 +511,23 @@ final class Hub {
         @JavascriptInterface public String event(String title, double from, double to, String place, String notes) {
             return Outils.event(app, title, (long) from, (long) to, place, notes);
         }
+
+        @JavascriptInterface public boolean wanted() {
+            boolean w = wanted;
+            wanted = false;
+            return w;
+        }
+
+        @JavascriptInterface public void paused(boolean on) {
+            main.post(() -> {
+                if (svc != null) svc.paused(on);
+                if (web != null) web.setKeepScreenOn(active && !on);
+            });
+        }
+
+        @JavascriptInterface public void assistant() { Outils.assistant(app); }
+
+        @JavascriptInterface public void tile() { main.post(() -> Outils.tile(app)); }
 
         @JavascriptInterface public String shared() { return takeShared(); }
 

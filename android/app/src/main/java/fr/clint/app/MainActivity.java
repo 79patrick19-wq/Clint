@@ -34,6 +34,7 @@ public class MainActivity extends Activity {
         super.onResume();
         resumed = true;
         Hub.get(this).attach(this);
+        Hub.get(this).deliver();
     }
 
     /** onStop arrive plusieurs secondes trop tard, car l'animation de la page occupe l'appli. */
