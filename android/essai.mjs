@@ -53,9 +53,9 @@ try{
   ok("micro actif par-dessus une autre appli",b.a-a.a>60,`${b.a-a.a} paquets en 6 s`);
   ok("écran suivi",b.v-a.v>=4,`${b.v-a.v} images en 6 s`);ok("page jamais masquée",!a.h,"largeur "+a.w);
   writeFileSync(`${out}/3-vu-par-clint.jpg`,Buffer.from(b.l,"base64"));
-  await nap(1500);ok("image stable malgré l'animation",!await moved(b.l));
-  sh("input","tap","921","1481");await nap(2000);
-  ok("panneau ouvert",await js("innerWidth>=300&&document.documentElement.classList.contains('ouverte')"));shot("4-panneau");
+  await nap(1500);const mv=await moved(b.l);ok("image stable malgré l'animation",!mv);if(mv)writeFileSync(`${out}/3b-instable.jpg`,Buffer.from(await js("T.last"),"base64"));
+  const p0=Date.now();sh("input","tap","921","1481");
+  ok("panneau ouvert",await until("innerWidth>=300&&document.documentElement.classList.contains('ouverte')",10000),`après ${Date.now()-p0} ms ; `+await js("innerWidth+' '+document.documentElement.className"));await nap(600);shot("4-panneau");
   sh("input","swipe","540","1400","540","700","400");await nap(1500);shot("5-deplace");
   sh("am","start","-a","android.settings.SETTINGS");await nap(4000);ok("changement d'écran reçu",await moved(b.l));
   sh("settings","put","system","accelerometer_rotation","0");sh("settings","put","system","user_rotation","1");await nap(4000);

@@ -214,6 +214,21 @@ final class Hub {
         }
     }
 
+    /**
+     * Réduit Clint pour laisser la place à la bulle. Juste après l'accord de partage, Android est encore en train de
+     * rouvrir Clint et perd l'ordre : on attend que l'écran soit vraiment ouvert, puis on vérifie que la bulle est là.
+     */
+    private void goAway(int n) {
+        if (!active || act == null || bubble != null) return;
+        if (n == 20) { toast("Appuie sur le bouton Accueil : je passe en bulle."); return; }
+        if (act.resumed) {
+            Log.i(TAG, "réduction, essai " + n);
+            if (n < 6) act.moveTaskToBack(true);
+            else app.startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        }
+        main.postDelayed(() -> goAway(n + 1), 400);
+    }
+
     void forget(MainActivity a) {
         if (a != act) return;
         act = null;
@@ -236,7 +251,12 @@ final class Hub {
     private int dp(int v) { return Math.round(v * app.getResources().getDisplayMetrics().density); }
 
     private void showBubble() {
-        if (bubble != null || web == null || !Settings.canDrawOverlays(app)) return;
+        if (bubble != null || web == null) return;
+        if (!Settings.canDrawOverlays(app)) {
+            Log.w(TAG, "bulle non autorisée");
+            toast("Bulle bloquée : autorise Clint à s'afficher par-dessus les autres applis.");
+            return;
+        }
         detach();
         ctx.setBaseContext(app);
         int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED;
@@ -252,6 +272,7 @@ final class Hub {
             wm.addView(bubble, lp);
         } catch (RuntimeException e) {
             Log.e(TAG, "bulle refusée", e);
+            toast("Le téléphone a refusé la bulle. Dans Clint, touche « Bulle invisible ? ».");
             bubble.removeView(web);
             bubble = null;
             return;
@@ -451,7 +472,7 @@ final class Hub {
 
         @JavascriptInterface public void stop() { main.post(Hub.this::stopSession); }
 
-        @JavascriptInterface public void leave() { main.post(() -> { if (act != null) act.moveTaskToBack(true); }); }
+        @JavascriptInterface public void leave() { main.post(() -> goAway(0)); }
 
         @JavascriptInterface public void open() {
             main.post(() -> app.startActivity(new Intent(app, MainActivity.class)

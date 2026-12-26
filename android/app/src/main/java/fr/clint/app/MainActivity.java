@@ -8,6 +8,7 @@ import android.widget.FrameLayout;
 /** Écran principal : affiche la page de Clint quand l'appli est au premier plan. */
 public class MainActivity extends Activity {
     FrameLayout root;
+    boolean resumed;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -31,12 +32,14 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        resumed = true;
         Hub.get(this).attach(this);
     }
 
     /** onStop arrive plusieurs secondes trop tard, car l'animation de la page occupe l'appli. */
     @Override protected void onPause() {
         super.onPause();
+        resumed = false;
         Hub.get(this).leaveActivity(this);
     }
 
