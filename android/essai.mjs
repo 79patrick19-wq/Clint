@@ -93,6 +93,13 @@ try{
   const m=await js("T.a");await nap(3000);ok("micro en discussion",await js("T.a")-m>30);shot("6-discussion");
   // Pause automatique, bulle à l'écran : micro rendu au téléphone, puis rallumé en touchant la bulle
   const notif=()=>sh("dumpsys","notification","--noredact");
+  // Son en bulle : Android 17 peut rendre muette une appli jugée en arrière-plan
+  await js("S.busy=true;(()=>{const n=48000,b=new Int16Array(n);for(let i=0;i<n;i++)b[i]=9000*Math.sin(i/20);play(S,b64(b.buffer))})();1");await nap(1200);
+  const au=sh("dumpsys","audio"),uid=(/(?:userId|appId)=(\d+)/.exec(sh("dumpsys","package",P))||[])[1],pl=au.split("\n").filter(l=>l.includes("AudioPlaybackConfiguration")&&l.includes(uid+"/"));
+  const hard=au.split("\n").filter(l=>/harden|AppOps|playback.*(denied|muted|block)/i.test(l)&&(l.includes(uid)||l.includes(P)||/harden/i.test(l))).slice(-12);
+  ok("son en bulle non coupé",pl.some(l=>/state:started/.test(l)&&!/muted(State|):?\s*(?!none|\[?\]?|0)\w*(op|hard|playback)/i.test(l))&&!hard.some(l=>/(muted|denied|block).*fr\.clint|fr\.clint.*(muted|denied|block)/i.test(l)),"");
+  console.log("SON uid",uid,"\nSON "+pl.join("\nSON ")+"\nSON "+hard.join("\nSON "));
+  await until("!speaking(S)",8000);
   await js("S.at=1;1");ok("pause automatique",await until("S.paused&&T.ws.readyState===3"),await js("JSON.stringify([S.paused,S.ready,S.busy])"));
   const z=await js("T.a");await nap(3000);ok("aucun son envoyé en pause",await js("T.a")===z&&await js("S.streams.length===0"));ok("notification de pause",/Clint en pause, micro coupé/.test(notif()));shot("12-pause");
   await calm();sh("input","tap",...where());ok("la bulle rallume le micro",await until(`!S.paused&&S.ready&&T.a>${z}+20`,15000),await js("JSON.stringify([S?.paused,S?.ready,T.a])"));ok("notification à jour",/Clint t'écoute/.test(notif()));
