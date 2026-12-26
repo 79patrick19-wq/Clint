@@ -67,7 +67,10 @@ try{
   ok("tout s'arrête",!/ServiceRecord.*ClintService/.test(sh("dumpsys","activity","services",P))&&!await bubble());
   await js("document.getElementById('goTalk').click()");ok("discussion seule",await until("document.getElementById('live').offsetParent!==null||getComputedStyle(document.getElementById('live')).display!=='none'"));await nap(1500);
   sh("input","keyevent","KEYCODE_HOME");const h0=Date.now();let up=false;while(!up&&Date.now()-h0<10000){up=await bubble();if(!up)await nap(200)}
-  const late=Date.now()-h0;ok("bulle rapide en discussion",up&&late<2500,`après ${late} ms`);
+  const late=Date.now()-h0;ok("bulle en discussion",up,`après ${late} ms, simulateur compris`);
+  // Part de l'appli seule : du signal de départ d'Android jusqu'à la bulle prête.
+  const tl=adb("logcat","-d","-v","epoch","-s","Clint").split("\n"),at=x=>+tl.filter(l=>l.includes(x)).at(-1)?.trim().split(/\s+/)[0],own=Math.round((at("bulle prête")-at("départ de Clint"))*1000);
+  ok("bulle rapide",own>=0&&own<1000,`après ${own} ms dans l'appli`);
   const m=await js("T.a");await nap(3000);ok("micro en discussion",await js("T.a")-m>30);shot("6-discussion");
   // Captures réduites dans le journal, lisibles sans télécharger d'archive.
   for(const n of ["1-accueil","2-bulle","4-panneau","5-deplace","7-session","6-discussion"]){

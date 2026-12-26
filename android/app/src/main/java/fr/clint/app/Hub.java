@@ -208,7 +208,10 @@ final class Hub {
     }
 
     void leaveActivity(MainActivity a) {
-        if (a == act && active && kind == null && !a.isFinishing()) showBubble();
+        if (a == act && active && kind == null && !a.isFinishing()) {
+            if (bubble == null) Log.i(TAG, "départ de Clint");
+            showBubble();
+        }
     }
 
     void forget(MainActivity a) {
@@ -253,7 +256,8 @@ final class Hub {
             bubble = null;
             return;
         }
-        js("clintBubble(true)");
+        long t = android.os.SystemClock.uptimeMillis();
+        web.evaluateJavascript("clintBubble(true)", v -> Log.i(TAG, "bulle prête en " + (android.os.SystemClock.uptimeMillis() - t) + " ms"));
     }
 
     private void resize(boolean open) {
