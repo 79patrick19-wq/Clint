@@ -237,7 +237,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 const $=id=>document.getElementById(id);
 const APP=window.ClintApp||null; // présent seulement dans l'appli Android
 const ENDPOINT="wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=";
-const VERSION=23;
+const VERSION=24;
 const DEFAULT_MODEL="gemini-4-live";
 const store={get(k,d){try{return localStorage.getItem("cp_"+k)??d}catch{return d}},set(k,v){try{localStorage.setItem("cp_"+k,v)}catch{}}};
 
@@ -1164,7 +1164,8 @@ function thumb(s){
   for(let i=0;i<2304;i++)o[i]=(d[4*i]*3+d[4*i+1]*6+d[4*i+2])/10;
   return o;
 }
-function changed(a,b){if(!a)return true;let n=0;for(let i=0;i<b.length;i++)if(Math.abs(a[i]-b[i])>10)n++;return n>=3}
+// Les 2 premières lignes sont ignorées : heure, voyant du micro et chrono de partage y bougent sans arrêt.
+function changed(a,b){if(!a)return true;let n=0;for(let i=128;i<b.length;i++)if(Math.abs(a[i]-b[i])>10)n++;return n>=3}
 function speaking(s){return s.srcs.size>0||(s.busy&&Date.now()-s.busyAt<15000)}
 
 function verify(auto){
