@@ -75,8 +75,9 @@ try{
   ok("panneau ouvert",await until("innerWidth>=300&&document.documentElement.classList.contains('ouverte')",10000),`après ${Date.now()-p0} ms ; `+await js("innerWidth+' '+document.documentElement.className"));await nap(600);shot("4-panneau");
   sh("input","swipe","540","1400","540","700","400");await nap(1500);shot("5-deplace");
   sh("am","start","-a","android.settings.SETTINGS");await nap(4000);ok("changement d'écran reçu",await moved(b.l));
-  sh("settings","put","system","accelerometer_rotation","0");sh("settings","put","system","user_rotation","1");await nap(4000);
-  ok("suit la rotation",await js("new Promise(r=>{const i=new Image();i.onload=()=>r(i.width>i.height);i.src='data:image/jpeg;base64,'+T.last})"));
+  sh("settings","put","system","accelerometer_rotation","0");sh("settings","put","system","user_rotation","1");
+  const r0=Date.now(),wide=await until("new Promise(r=>{const i=new Image();i.onload=()=>r(i.width>i.height);i.src='data:image/jpeg;base64,'+T.last})",15000);
+  ok("suit la rotation",wide,`après ${Date.now()-r0} ms ; `+sh("dumpsys","display").split("\n").filter(l=>/mCurrentOrientation|mOverrideDisplayInfo.*Clint/.test(l)).join(" ").slice(0,300));await nap(1000);
   sh("settings","put","system","user_rotation","0");await nap(3000);
   await js("document.getElementById('back').click()");await nap(3500);
   ok("retour dans l'appli",!await bubble()&&!await js("document.documentElement.classList.contains('bulle')"));shot("7-session");
