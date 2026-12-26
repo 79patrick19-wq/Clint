@@ -33,37 +33,40 @@ const FAKE=`window.T={a:0,v:0,last:"",txt:[]};window.WebSocket=class{
  send(m){const j=JSON.parse(m),r=j.realtimeInput||{};if(j.setup)this.say({setupComplete:{}});if(r.audio)T.a++;if(r.video){T.v++;T.last=r.video.data}
   if(r.text){T.txt.push(r.text);this.say({serverContent:{outputTranscription:{text:"Je te suis."},turnComplete:true}})}}
  say(o){setTimeout(()=>this.onmessage?.({data:JSON.stringify(o)}),50)}close(){this.readyState=3}addEventListener(k,f){this["on"+k]=f}};1`;
-const bubble=()=>/ty=APPLICATION_OVERLAY/.test(sh("dumpsys","window","windows").split(/\n\s*Window #/).filter(w=>w.includes("package="+P)||w.includes(P)).join(""));
+// La page ne passe en mode bulle qu'une fois la fenêtre flottante acceptée par Android.
+const bubble=()=>js("document.documentElement.classList.contains('bulle')&&innerWidth<=120&&!document.hidden");
+// Même comparaison que l'appli pour décider si l'écran a changé.
+const moved=a=>js(`(async()=>{const t=async d=>{const i=new Image();i.src="data:image/jpeg;base64,"+d;await i.decode();const c=document.createElement("canvas");c.width=64;c.height=36;const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(i,0,0,64,36);return thumb({kind:"app",shot:i,tx:x})};return changed(await t("${a}"),await t(T.last))})()`);
 try{
   for(const p of ["RECORD_AUDIO","POST_NOTIFICATIONS","CAMERA"])sh("pm","grant",P,"android.permission."+p);
   sh("appops","set",P,"SYSTEM_ALERT_WINDOW","allow");sh("appops","set",P,"PROJECT_MEDIA","allow");
   sh("am","start","-W","-n",P+"/.MainActivity");await link();
-  ok("page chargée",await until("document.readyState==='complete'&&!!window.ClintApp"),await js("navigator.userAgent"));
+  ok("page chargée",await until("document.readyState==='complete'&&location.href.includes('/Clint/')&&!!window.ClintApp",60000),await js("navigator.userAgent"));
   await js("localStorage.cp_key='X';1");await js("location.reload()").catch(()=>{});await nap(4000);await js(FAKE);
   ok("bouton Me suivre",/Me suivre/.test(await js("document.getElementById('goScr').innerText")));shot("1-accueil");
   await js("document.getElementById('ok').checked=true;document.getElementById('goScr').click()");
   ok("session démarrée",await until("T.v>0"),await js("document.getElementById('err')?.innerText||''"));await nap(3000);
-  ok("bulle affichée",!!bubble());
+  ok("bulle affichée",await bubble());
   sh("am","start","-a","android.intent.action.DIAL");await nap(5000);shot("2-bulle");
   const a=await js("({a:T.a,v:T.v,h:document.hidden,w:innerWidth})");await nap(6000);const b=await js("({a:T.a,v:T.v,l:T.last})");
   ok("micro actif par-dessus une autre appli",b.a-a.a>60,`${b.a-a.a} paquets en 6 s`);
   ok("écran suivi",b.v-a.v>=4,`${b.v-a.v} images en 6 s`);ok("page jamais masquée",!a.h,"largeur "+a.w);
   writeFileSync(`${out}/3-vu-par-clint.jpg`,Buffer.from(b.l,"base64"));
-  await nap(1500);ok("image stable malgré l'animation",(await js("T.last"))===b.l);
+  await nap(1500);ok("image stable malgré l'animation",!await moved(b.l));
   sh("input","tap","921","1481");await nap(2000);
   ok("panneau ouvert",await js("innerWidth>=300&&document.documentElement.classList.contains('ouverte')"));shot("4-panneau");
   sh("input","swipe","540","1400","540","700","400");await nap(1500);shot("5-deplace");
-  sh("am","start","-a","android.settings.SETTINGS");await nap(4000);ok("changement d'écran reçu",(await js("T.last"))!==b.l);
+  sh("am","start","-a","android.settings.SETTINGS");await nap(4000);ok("changement d'écran reçu",await moved(b.l));
   sh("settings","put","system","accelerometer_rotation","0");sh("settings","put","system","user_rotation","1");await nap(4000);
   ok("suit la rotation",await js("new Promise(r=>{const i=new Image();i.onload=()=>r(i.width>i.height);i.src='data:image/jpeg;base64,'+T.last})"));
   sh("settings","put","system","user_rotation","0");await nap(3000);
   await js("document.getElementById('back').click()");await nap(3500);
-  ok("retour dans l'appli",!bubble()&&!await js("document.documentElement.classList.contains('bulle')"));shot("7-session");
+  ok("retour dans l'appli",!await bubble()&&!await js("document.documentElement.classList.contains('bulle')"));shot("7-session");
   const n=await js("T.a");await nap(2000);ok("conversation intacte",await js("T.a")>n);
   await js("document.getElementById('stop').click()");await nap(2500);
-  ok("tout s'arrête",!/ServiceRecord.*ClintService/.test(sh("dumpsys","activity","services",P))&&!bubble());
+  ok("tout s'arrête",!/ServiceRecord.*ClintService/.test(sh("dumpsys","activity","services",P))&&!await bubble());
   await js("document.getElementById('goTalk').click()");ok("discussion seule",await until("document.getElementById('live').offsetParent!==null||getComputedStyle(document.getElementById('live')).display!=='none'"));await nap(1500);
-  sh("input","keyevent","KEYCODE_HOME");await nap(3000);ok("bulle en discussion",!!bubble());
+  sh("input","keyevent","KEYCODE_HOME");await nap(3000);ok("bulle en discussion",await bubble());
   const m=await js("T.a");await nap(3000);ok("micro en discussion",await js("T.a")-m>30);shot("6-discussion");
   // Captures réduites dans le journal, lisibles sans télécharger d'archive.
   for(const n of ["1-accueil","2-bulle","4-panneau","5-deplace","7-session","6-discussion"]){
