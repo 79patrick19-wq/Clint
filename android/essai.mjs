@@ -29,8 +29,8 @@ async function link(){
 }
 const until=async(e,t=20000)=>{for(const f=Date.now()+t;Date.now()<f;await nap(500))if(await js(e))return true;return false};
 const FAKE=`window.T={r:null,a:0,v:0,last:"",txt:[]};window.WebSocket=class{
- static OPEN=1;constructor(){T.ws=this;this.readyState=1;setTimeout(()=>this.onopen?.({}),50)}
- send(m){const j=JSON.parse(m),r=j.realtimeInput||{};if(j.setup)this.say({setupComplete:{}});if(r.audio)T.a++;if(j.toolResponse)T.r=j.toolResponse.functionResponses[0].response;if(r.video){T.v++;T.last=r.video.data}
+ static OPEN=1;constructor(){this.readyState=1;setTimeout(()=>this.onopen?.({}),50)}
+ send(m){const j=JSON.parse(m),r=j.realtimeInput||{};if(j.setup){if(j.setup.tools?.[0].googleSearch){this.readyState=3;setTimeout(()=>this.onclose?.({code:1008,reason:"quota"}),50);return}T.ws=this;this.say({setupComplete:{}})}if(r.audio)T.a++;if(j.toolResponse)T.r=j.toolResponse.functionResponses[0].response;if(r.video){T.v++;T.last=r.video.data}
   if(r.text){T.txt.push(r.text);this.say({serverContent:{outputTranscription:{text:"Je te suis."},turnComplete:true}})}}
  say(o){setTimeout(()=>this.onmessage?.({data:JSON.stringify(o)}),50)}close(){this.readyState=3}addEventListener(k,f){this["on"+k]=f}};1`;
 // La page ne passe en mode bulle qu'une fois la fenêtre flottante acceptée par Android.
@@ -45,8 +45,8 @@ try{
   await js("localStorage.cp_key='X';localStorage.cp_attn='tout';1");await js("location.reload()").catch(()=>{});await nap(4000);await js(FAKE);
   ok("bouton Me suivre",/Me suivre/.test(await js("document.getElementById('goScr').innerText")));shot("1-accueil");
   await js("document.getElementById('ok').checked=true;document.getElementById('goScr').click()");
-  ok("session démarrée",await until("T.v>0"),await js("document.getElementById('err')?.innerText||''"));await nap(3000);
-  ok("bulle affichée",await bubble());
+  ok("session démarrée",await until("T.v>0"),await js("document.getElementById('err')?.innerText||''"));
+  const b0=Date.now();let seen=false;while(!seen&&Date.now()-b0<12000){seen=await bubble();if(!seen)await nap(200)}ok("première bulle affichée",seen,`après ${Date.now()-b0} ms, simulateur compris`);await nap(1500);
   sh("am","start","-a","android.intent.action.DIAL");await nap(5000);shot("2-bulle");
   const a=await js("({a:T.a,v:T.v,h:document.hidden,w:innerWidth})");await nap(6000);const b=await js("({a:T.a,v:T.v,l:T.last})");
   ok("micro actif par-dessus une autre appli",b.a-a.a>60,`${b.a-a.a} paquets en 6 s`);
