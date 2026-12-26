@@ -131,6 +131,17 @@ try{
   await tool("proposer_a_claude",{texte:"Bonjour"});await yes();await nap(800);ok("Claude absent expliqué",/pas été trouvée/.test(await js("document.getElementById('vErr').innerText")));await js("document.getElementById('vNo').click()");
   await tool("proposer_rendez_vous",{titre:"Chantier",debut:"2027-01-04T10:00"});await yes();await nap(3500);const ev=await js("document.getElementById('vErr').hidden?'ouvert':document.getElementById('vErr').innerText");ok("agenda : ouvert ou absence expliquée",/ouvert|Aucune appli/.test(ev),ev+" "+top());shot("10-agenda");await home();await js("CARD&&document.getElementById('vNo').click()");
   await tool("proposer_email",{objet:"Réunion & café",corps:"Bonjour,\nà demain"});await yes();await nap(3500);const em=await js("document.getElementById('vErr').hidden?'ouvert':document.getElementById('vErr').innerText");ok("mail : ouvert ou absence expliquée",/ouvert|Aucune messagerie/.test(em),em+" "+top());await home();
+  // Dossier confié : choisi dans le vrai sélecteur d'Android, puis ouverture par le nom
+  sh("mkdir","-p","/sdcard/Documents/Clint/Sous");adb("push","Test_Clint.xlsx","/sdcard/Documents/Clint/Suivi_chantiers 2026.xlsx");adb("push","Test_Clint.xlsx","/sdcard/Documents/Clint/Sous/Planning equipe.xlsx");sh("content","call","--uri","content://media","--method","scan_volume","--arg","external_primary");
+  const texte=async(re,t=15000)=>{for(const f=Date.now()+t;Date.now()<f;await nap(700)){let x="";try{sh("uiautomator","dump","/sdcard/ui.xml");x=sh("cat","/sdcard/ui.xml")}catch{}
+    const m=[...x.matchAll(/<node [^>]*>/g)].map(m=>m[0]).find(n=>re.test((/ text="([^"]*)"/.exec(n)||[])[1]||"")&&/bounds=/.test(n));
+    if(m){const b=/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(m);sh("input","tap",""+((+b[1]+ +b[3])>>1),""+((+b[2]+ +b[4])>>1));return true}}return false};
+  ok("sans dossier : expliqué",/Mes tableaux/.test((await tool("ouvrir_tableau",{nom:"suivi chantiers"})).erreur));
+  await js("ClintApp.docFolder();1");await nap(3000);const e1=await texte(/^Clint$/),e2=await texte(/^use this folder$/i),e3=await texte(/^allow$/i);await nap(2500);
+  ok("dossier choisi",e1&&e2&&e3&&JSON.parse(await js("ClintApp.docState()")).dossier==="Clint",JSON.stringify([e1,e2,e3])+await js("ClintApp.docState()"));shot("13-dossier");
+  await home();const d1=await tool("ouvrir_tableau",{nom:"suivi chantier"});ok("ouvert par son nom, depuis la bulle",d1.ouvert&&d1.nom==="Suivi_chantiers 2026.xlsx"&&/3 erreurs/.test(d1.consignes),JSON.stringify(d1).slice(0,300));
+  ok("sous-dossier",(await tool("ouvrir_tableau",{nom:"planning équipe"})).ouvert);ok("nom inconnu : rien d'ouvert",(await tool("ouvrir_tableau",{nom:"budget vacances"})).ouvert===false);
+  await js("ClintApp.docResult(1);ClintApp.docOpen(9001,99);1");await nap(800);ok("rien hors de la liste",/inconnu/.test(await js("ClintApp.docResult(9001)")));await js("ClintApp.open();1");await nap(3000);
   // Partager > Clint, avec le fichier que l'appli a elle-même enregistré plus haut
   const id=(/_id=(\d+), _display_name=Essai/.exec(sh("content","query","--uri","content://media/external/downloads","--projection","_id:_display_name"))||[])[1];
   const partage=async a=>{sh("am","start","-a","android.intent.action."+a,"-t","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",...(a==="SEND"?["--eu","android.intent.extra.STREAM"]:["-d"]),"content://media/external/downloads/"+id,"-n",P+"/.MainActivity");await nap(3500)};
@@ -142,14 +153,14 @@ try{
   ok("retour du choix, session gardée",await js("!!S&&!document.documentElement.classList.contains('bulle')"));
   ok("Clint toujours là",await until("T.ws.readyState===1&&!!window.S||T.a>0"));
   // Captures réduites dans le journal, lisibles sans télécharger d'archive.
-  for(const n of ["1-accueil","2-bulle","4-panneau","5-deplace","7-session","6-discussion","12-pause","8-fiche-bulle","9-fiche"]){
+  for(const n of ["1-accueil","2-bulle","4-panneau","5-deplace","7-session","6-discussion","12-pause","13-dossier","8-fiche-bulle","9-fiche"]){
     const d=readFileSync(`${out}/${n}.png`).toString("base64");
     const j=await js(`new Promise(r=>{const i=new Image();i.onload=()=>{const c=document.createElement("canvas");c.width=400;c.height=400*i.height/i.width;c.getContext("2d").drawImage(i,0,0,c.width,c.height);r(c.toDataURL("image/jpeg",.6).split(",")[1])};i.src="data:image/png;base64,${d}"})`);
     console.log(`IMG ${n} ${j}`);
   }
   console.log("IMG 3-vu-par-clint "+readFileSync(`${out}/3-vu-par-clint.jpg`).toString("base64"));
   // Partage alors que Clint est fermé
-  sh("am","force-stop",P);await nap(1000);await partage("SEND");await link();ok("partage reçu à froid",await until("window.APP!==0&&document.getElementById('fdlg')?.open",30000));
+  sh("am","force-stop",P);await nap(1000);await partage("SEND");await link();ok("dossier gardé après redémarrage",JSON.parse(await js("ClintApp.docState()")).ok);ok("partage reçu à froid",await until("window.APP!==0&&document.getElementById('fdlg')?.open",30000));
 }catch(e){ok("déroulé",false,e.stack);try{shot("erreur")}catch{}}
 const log=adb("logcat","-d");ok("aucun plantage",!/FATAL EXCEPTION[\s\S]{0,300}fr\.clint/.test(log));
 const journal=log.split("\n").filter(l=>/ Clint |AndroidRuntime|fr\.clint/i.test(l)).slice(-250);if(bad)console.log(journal.slice(-80).join("\n"));

@@ -18,6 +18,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.DocumentsContract;
 import android.provider.Settings;
 import android.util.Log;
 import android.view.Gravity;
@@ -43,6 +44,8 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Garde l'unique page web de Clint et la déplace entre l'écran principal et la bulle flottante.
@@ -53,7 +56,7 @@ final class Hub {
     static final int FOND = Color.rgb(8, 20, 27);
     static final String TAG = "Clint";
     private static final String HOST = "79patrick19-wq.github.io", PATH = "/Clint/";
-    private static final int P_SESSION = 1, P_CAMERA = 2, R_OVERLAY = 3, R_SCREEN = 4, R_FILE = 5, P_AGENDA = 6;
+    private static final int P_SESSION = 1, P_CAMERA = 2, R_OVERLAY = 3, R_SCREEN = 4, R_FILE = 5, P_AGENDA = 6, R_TREE = 7, R_DOC = 8;
     private static final int PETITE = 112, LARGE = 320, HAUTE = 262;
 
     private static Hub hub;
@@ -425,6 +428,9 @@ final class Hub {
             files.onReceiveValue(u == null ? null : new Uri[]{u});
             files = null;
         }
+        if ((code == R_TREE || code == R_DOC) && result == Activity.RESULT_OK && data != null && data.getData() != null) {
+            js("window.clintDocs&&window.clintDocs(" + JSONObject.quote(docs().keep(data.getData(), code == R_TREE)) + ")");
+        }
         if (code == R_SCREEN) {
             ClintService s = svc;
             if (result != Activity.RESULT_OK || data == null || s == null) {
@@ -442,6 +448,44 @@ final class Hub {
     }
 
     // ---------------------------------------------------------------- fichier partagé vers Clint
+
+    private final Map<Integer, String> results = new ConcurrentHashMap<>();
+    private Dossier docs;
+
+    private synchronized Dossier docs() {
+        if (docs == null) docs = new Dossier(app);
+        return docs;
+    }
+
+    private interface Work { String run() throws Exception; }
+
+    /** Lecture hors du fil de la page : un fichier en ligne peut mettre plusieurs secondes à arriver. */
+    private void work(int n, Work w) {
+        new Thread(() -> {
+            String r;
+            try {
+                r = w.run();
+            } catch (Exception e) {
+                Log.w(TAG, "tableaux", e);
+                r = "{\"erreur\":\"Lecture impossible.\"}";
+            }
+            results.put(n, r);
+            main.post(() -> js("window.clintDoc&&window.clintDoc(" + n + ")"));
+        }).start();
+    }
+
+    private void choose(boolean folder) {
+        if (act == null) return;
+        Intent i = folder ? new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                : new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        if (folder) i.putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents"));
+        try {
+            act.startActivityForResult(i, folder ? R_TREE : R_DOC);
+        } catch (ActivityNotFoundException e) {
+            toast("Aucun sélecteur de fichiers sur ce téléphone.");
+        }
+    }
 
     private String shared;
     private volatile boolean wanted;
@@ -510,6 +554,23 @@ final class Hub {
 
         @JavascriptInterface public String event(String title, double from, double to, String place, String notes) {
             return Outils.event(app, title, (long) from, (long) to, place, notes);
+        }
+
+        @JavascriptInterface public String docState() { return docs().state(); }
+
+        @JavascriptInterface public void docFolder() { main.post(() -> choose(true)); }
+
+        @JavascriptInterface public void docFile() { main.post(() -> choose(false)); }
+
+        @JavascriptInterface public void docForget() { docs().forget(); }
+
+        @JavascriptInterface public void docList(int n) { work(n, () -> docs().list()); }
+
+        @JavascriptInterface public void docOpen(int n, int i) { work(n, () -> docs().open(i)); }
+
+        @JavascriptInterface public String docResult(int n) {
+            String r = results.remove(n);
+            return r == null ? "" : r;
         }
 
         @JavascriptInterface public boolean wanted() {
