@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "Clint",
+  "short_name": "Clint",
+  "description": "Assistant vocal personnel",
+  "lang": "fr",
+  "start_url": "./?appli=1",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#08141b",
+  "theme_color": "#08141b",
+  "icons": [
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
