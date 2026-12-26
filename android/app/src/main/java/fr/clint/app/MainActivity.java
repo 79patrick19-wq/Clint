@@ -22,6 +22,17 @@ public class MainActivity extends Activity {
         Hub.get(this).attach(this);
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        Hub.get(this).attach(this);
+    }
+
+    /** onStop arrive plusieurs secondes trop tard, car l'animation de la page occupe l'appli. */
+    @Override protected void onPause() {
+        super.onPause();
+        Hub.get(this).leaveActivity(this);
+    }
+
     @Override protected void onStop() {
         super.onStop();
         Hub.get(this).leaveActivity(this);

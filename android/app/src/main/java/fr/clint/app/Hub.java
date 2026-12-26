@@ -208,7 +208,7 @@ final class Hub {
     }
 
     void leaveActivity(MainActivity a) {
-        if (a == act && active && !a.isFinishing()) showBubble();
+        if (a == act && active && kind == null && !a.isFinishing()) showBubble();
     }
 
     void forget(MainActivity a) {
