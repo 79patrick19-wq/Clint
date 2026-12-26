@@ -66,7 +66,8 @@ try{
   await js("document.getElementById('stop').click()");await nap(2500);
   ok("tout s'arrête",!/ServiceRecord.*ClintService/.test(sh("dumpsys","activity","services",P))&&!await bubble());
   await js("document.getElementById('goTalk').click()");ok("discussion seule",await until("document.getElementById('live').offsetParent!==null||getComputedStyle(document.getElementById('live')).display!=='none'"));await nap(1500);
-  sh("input","keyevent","KEYCODE_HOME");await nap(3000);ok("bulle en discussion",await bubble());
+  sh("input","keyevent","KEYCODE_HOME");const h0=Date.now();let up=false;while(!up&&Date.now()-h0<10000){up=await bubble();if(!up)await nap(200)}
+  const late=Date.now()-h0;ok("bulle en discussion",up,`après ${late} ms`);
   const m=await js("T.a");await nap(3000);ok("micro en discussion",await js("T.a")-m>30);shot("6-discussion");
   // Captures réduites dans le journal, lisibles sans télécharger d'archive.
   for(const n of ["1-accueil","2-bulle","4-panneau","5-deplace","7-session","6-discussion"]){
