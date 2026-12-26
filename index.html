@@ -234,7 +234,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 const $=id=>document.getElementById(id);
 const APP=window.ClintApp||null; // présent seulement dans l'appli Android
 const ENDPOINT="wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=";
-const VERSION=19;
+const VERSION=20;
 const DEFAULT_MODEL="gemini-4-live";
 const store={get(k,d){try{return localStorage.getItem("cp_"+k)??d}catch{return d}},set(k,v){try{localStorage.setItem("cp_"+k,v)}catch{}}};
 
@@ -703,12 +703,14 @@ const fromGoogle=(t,g)=>({texte:t.slice(0,3500),origine:"recherche Google",sourc
 // Commerces et services : OpenStreetMap, gratuit et sans clé. Horaires renseignés par des bénévoles.
 const JOURS={Mo:"lundi",Tu:"mardi",We:"mercredi",Th:"jeudi",Fr:"vendredi",Sa:"samedi",Su:"dimanche",PH:"jours fériés",off:"fermé",closed:"fermé"};
 async function places(q,city){
-  const L=await getJson("https://nominatim.openstreetmap.org/search?"+new URLSearchParams({q:q+" "+city,format:"jsonv2",limit:"10",addressdetails:"1",extratags:"1",countrycodes:"fr,be","accept-language":"fr"}));
-  const out=L.filter(x=>x.category!=="boundary"&&x.category!=="place"&&x.category!=="highway").map(x=>{const a=x.address||{},e=x.extratags||{},h=e.opening_hours;
+  const find=async t=>(await getJson("https://nominatim.openstreetmap.org/search?"+new URLSearchParams({q:t,format:"jsonv2",limit:"15",addressdetails:"1",extratags:"1",countrycodes:"fr,be","accept-language":"fr"}))).filter(x=>!/^(boundary|place|highway|building|landuse|railway)$/.test(x.category));
+  // « pharmacie à Anzin » cherche par type ; sans « à », par nom : utile pour une enseigne.
+  let L=await find(q+" à "+city);if(!L.length)L=await find(q+" "+city);
+  const out=L.map(x=>{const a=x.address||{},e=x.extratags||{},h=e.opening_hours;
     return {nom:x.name||x.display_name.split(",")[0],adresse:[[a.house_number,a.road].filter(Boolean).join(" "),a.postcode,a.city||a.town||a.village].filter(Boolean).join(", "),
       horaires:h?h.replace(/\b(Mo|Tu|We|Th|Fr|Sa|Su|PH|off|closed)\b/g,m=>JOURS[m]):"non renseignés",verifie:e["check_date:opening_hours"]||undefined,telephone:e.phone||e["contact:phone"]||undefined}});
   out.sort((a,b)=>(a.horaires==="non renseignés")-(b.horaires==="non renseignés"));
-  return {lieux:out.slice(0,6),note:(out.length?"Source OpenStreetMap, tenue par des bénévoles : les horaires peuvent être faux ou anciens, dis-le. ":"Aucun lieu trouvé. ")+"Pour les horaires à jour, ceux de Google, affiche le bouton avec proposer_carte. Pharmacie de garde : ces horaires ne suffisent pas ; indique le 3237 (appel payant) ou servigardes.fr."};
+  return {lieux:out.slice(0,9),note:(out.length?"Source OpenStreetMap, tenue par des bénévoles : les horaires peuvent être faux ou anciens, dis-le. ":"Aucun lieu trouvé. ")+"Pour les horaires à jour, ceux de Google, affiche le bouton avec proposer_carte. Pharmacie de garde : ces horaires ne suffisent pas ; indique le 3237 (appel payant) ou servigardes.fr."};
 }
 async function webSearch(q){
   const h={"x-goog-api-key":$("key").value.trim(),"content-type":"application/json"};

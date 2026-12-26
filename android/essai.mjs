@@ -40,6 +40,7 @@ const moved=a=>js(`(async()=>{const t=async d=>{const i=new Image();i.src="data:
 try{
   for(const p of ["RECORD_AUDIO","POST_NOTIFICATIONS","CAMERA","READ_CALENDAR"])sh("pm","grant",P,"android.permission."+p);
   sh("appops","set",P,"SYSTEM_ALERT_WINDOW","allow");sh("appops","set",P,"PROJECT_MEDIA","allow");
+  sh("settings","put","global","hide_error_dialogs","1"); // plantages du simulateur lui-même
   sh("am","start","-W","-n",P+"/.MainActivity");await link();
   ok("page chargée",await until("document.readyState==='complete'&&location.href.includes('/Clint/')&&!!window.ClintApp",60000),await js("navigator.userAgent"));
   await js("localStorage.cp_key='X';localStorage.cp_attn='tout';1");await js("location.reload()").catch(()=>{});await nap(4000);await js(FAKE);
@@ -77,7 +78,7 @@ try{
   const tool=async(name,args)=>{await js("T.r=null;1");await js(`T.ws.say({toolCall:{functionCalls:[{id:"x",name:${JSON.stringify(name)},args:${JSON.stringify(args)}}]}})`);await until("!!T.r");return js("T.r")};
   const w=await tool("meteo",{ville:"Valenciennes"});ok("météo réelle",w.jours?.length===5&&typeof w.maintenant?.temperature_2m==="number",JSON.stringify(w).slice(0,200));
   const k=await tool("chercher_web",{question:"fibre optique FTTH"});ok("secours Wikipédia réel, clé refusée",/Wikipédia seulement/.test(k.origine)&&k.resultat.length>100,JSON.stringify(k).slice(0,260));
-  const ph=await tool("chercher_lieu",{quoi:"pharmacie",ville:"Valenciennes"});ok("lieux réels",ph.lieux?.length>0&&ph.lieux.some(x=>x.horaires!=="non renseignés"),JSON.stringify(ph).slice(0,900));await js("document.getElementById('actNo').click()");
+  const ph=await tool("chercher_lieu",{quoi:"pharmacie",ville:"Valenciennes"});ok("lieux réels",ph.lieux?.length>=5&&ph.lieux.some(x=>x.horaires!=="non renseignés"),JSON.stringify(ph).slice(0,900));await js("document.getElementById('actNo').click()");
   const top=()=>(sh("dumpsys","activity","activities").match(/(?:topResumedActivity|ResumedActivity)[:=].*/)||[""])[0];
   const yes=()=>js("document.getElementById('vYes').click()"),home=async()=>{sh("am","start","-n",P+"/.MainActivity");await nap(2500)};
   await tool("creer_tableau",{nom:"Essai",lignes:[{cellules:["Titre","Nombre"]},{cellules:["A","12,5"]}]});await nap(500);
