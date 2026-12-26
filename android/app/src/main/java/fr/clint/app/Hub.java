@@ -109,7 +109,8 @@ final class Hub {
 
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
                 if (!r.isForMainFrame()) return;
-                v.loadDataWithBaseURL(null, "<body style='background:#08141b;color:#f1f6f7;font:18px sans-serif;"
+                Log.w(TAG, "page non chargée : " + e.getDescription());
+                v.loadDataWithBaseURL(null, "<meta http-equiv='refresh' content='5;url=" + home() + "'><body style='background:#08141b;color:#f1f6f7;font:18px sans-serif;"
                         + "padding:40vh 24px 0;text-align:center'>Pas de connexion.<br><br><a style='color:#ff8a66' href='"
                         + home() + "'>Réessayer</a>", "text/html", "utf-8", null);
             }

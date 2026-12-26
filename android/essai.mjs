@@ -1,6 +1,6 @@
 // Essai de bout en bout sur un Android simulé : la vraie page, le vrai micro et la vraie capture ; seul Google est remplacé.
 import {execFileSync as x} from "node:child_process";
-import {writeFileSync,mkdirSync} from "node:fs";
+import {readFileSync,writeFileSync,mkdirSync} from "node:fs";
 const P="fr.clint.app",out="resultats";mkdirSync(out,{recursive:true});
 const adb=(...a)=>x("adb",a,{encoding:"utf8",maxBuffer:5e7}),sh=(...a)=>adb("shell",...a),nap=t=>new Promise(r=>setTimeout(r,t));
 const shot=n=>writeFileSync(`${out}/${n}.png`,x("adb",["exec-out","screencap","-p"],{maxBuffer:5e7}));
@@ -13,18 +13,19 @@ async function js(e){
   return r.result?.result?.value;
 }
 async function link(){
+  let seen="";
   for(let n=0;n<40;n++){
     try{
       const pid=sh("pidof",P).trim();adb("forward","tcp:9333",`localabstract:webview_devtools_remote_${pid}`);
-      const t=(await (await fetch("http://127.0.0.1:9333/json")).json()).find(t=>t.url.includes("/Clint/"));
+      const all=await (await fetch("http://127.0.0.1:9333/json")).json();seen=all.map(t=>t.url.slice(0,80)).join(" ; ")||"aucune page";const t=all.find(t=>t.url.includes("/Clint/"));
       if(t){
         ws=new WebSocket(t.webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j});
         ws.onmessage=m=>{const d=JSON.parse(m.data);wait.get(d.id)?.(d);wait.delete(d.id)};return;
       }
-    }catch{}
+    }catch(e){seen=String(e.message).slice(0,200)}
     await nap(1500);
   }
-  throw Error("page introuvable");
+  throw Error("page introuvable, vu : "+seen);
 }
 const until=async(e,t=20000)=>{for(const f=Date.now()+t;Date.now()<f;await nap(500))if(await js(e))return true;return false};
 const FAKE=`window.T={a:0,v:0,last:"",txt:[]};window.WebSocket=class{
@@ -62,7 +63,15 @@ try{
   await js("document.getElementById('goTalk').click()");ok("discussion seule",await until("document.getElementById('live').offsetParent!==null||getComputedStyle(document.getElementById('live')).display!=='none'"));await nap(1500);
   sh("input","keyevent","KEYCODE_HOME");await nap(3000);ok("bulle en discussion",!!bubble());
   const m=await js("T.a");await nap(3000);ok("micro en discussion",await js("T.a")-m>30);shot("6-discussion");
+  // Captures réduites dans le journal, lisibles sans télécharger d'archive.
+  for(const n of ["1-accueil","2-bulle","4-panneau","6-discussion"]){
+    const d=readFileSync(`${out}/${n}.png`).toString("base64");
+    const j=await js(`new Promise(r=>{const i=new Image();i.onload=()=>{const c=document.createElement("canvas");c.width=400;c.height=400*i.height/i.width;c.getContext("2d").drawImage(i,0,0,c.width,c.height);r(c.toDataURL("image/jpeg",.6).split(",")[1])};i.src="data:image/png;base64,${d}"})`);
+    console.log(`IMG ${n} ${j}`);
+  }
+  console.log("IMG 3-vu-par-clint "+readFileSync(`${out}/3-vu-par-clint.jpg`).toString("base64"));
 }catch(e){ok("déroulé",false,e.stack);try{shot("erreur")}catch{}}
 const log=adb("logcat","-d");ok("aucun plantage",!/FATAL EXCEPTION[\s\S]{0,300}fr\.clint/.test(log));
-writeFileSync(`${out}/journal.txt`,lines.join("\n")+"\n\n"+log.split("\n").filter(l=>/ Clint |AndroidRuntime|fr\.clint/i.test(l)).slice(-250).join("\n"));
+const journal=log.split("\n").filter(l=>/ Clint |AndroidRuntime|fr\.clint/i.test(l)).slice(-250);if(bad)console.log(journal.slice(-80).join("\n"));
+writeFileSync(`${out}/journal.txt`,lines.join("\n")+"\n\n"+journal.join("\n"));
 process.exit(bad?1:0);
