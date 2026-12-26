@@ -69,8 +69,9 @@ try{
   sh("input","keyevent","KEYCODE_HOME");const h0=Date.now();let up=false;while(!up&&Date.now()-h0<10000){up=await bubble();if(!up)await nap(200)}
   const late=Date.now()-h0;ok("bulle en discussion",up,`après ${late} ms, simulateur compris`);
   // Part de l'appli seule : du signal de départ d'Android jusqu'à la bulle prête.
+  // Seuil large : le simulateur calcule l'animation sans carte graphique. Le défaut corrigé (attente de onStop) prenait 4 à 7 s.
   const tl=adb("logcat","-d","-v","epoch","-s","Clint").split("\n"),at=x=>+tl.filter(l=>l.includes(x)).at(-1)?.trim().split(/\s+/)[0],own=Math.round((at("bulle prête")-at("départ de Clint"))*1000);
-  ok("bulle rapide",own>=0&&own<1000,`après ${own} ms dans l'appli`);
+  ok("bulle rapide",own>=0&&own<3000,`après ${own} ms dans l'appli`);
   const m=await js("T.a");await nap(3000);ok("micro en discussion",await js("T.a")-m>30);shot("6-discussion");
   // Captures réduites dans le journal, lisibles sans télécharger d'archive.
   for(const n of ["1-accueil","2-bulle","4-panneau","5-deplace","7-session","6-discussion"]){
