@@ -143,7 +143,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   <p class="help">Gardée dans ce navigateur, envoyée uniquement à Google. À ne pas saisir sur un appareil partagé.</p></div>
   <div><label class="lab" for="every">Contrôle automatique, si l'image change</label>
   <select id="every"><option value="10">Toutes les 10 s</option><option value="20">Toutes les 20 s</option><option value="45">Toutes les 45 s</option><option value="0">Seulement quand je le demande</option></select></div>
-  <div><label class="lab" for="voice">Voix</label><select id="voice"><option value="Charon">Homme, posé (Charon)</option><option value="Puck">Homme, enjoué (Puck)</option><option value="Fenrir">Homme, énergique (Fenrir)</option><option value="Kore">Femme (Kore)</option><option value="Aoede">Femme (Aoede)</option><option value="Fola">Femme (Fola)</option></select></div>
+  <div><label class="lab" for="voice">Voix</label><select id="voice"><option value="Puck">Homme, enjoué (Puck)</option><option value="Charon">Homme, posé (Charon)</option><option value="Fenrir">Homme, énergique (Fenrir)</option><option value="Kore">Femme (Kore)</option><option value="Aoede">Femme (Aoede)</option><option value="Fola">Femme (Fola)</option></select></div>
   <div><label class="lab" for="model">Modèle</label><input id="model" spellcheck="false">
   <p class="help">gemini-4-live est accessible avec l'offre gratuite. Ne le change que si Google le retire.</p></div>
   <button class="main">Enregistrer</button>
@@ -184,8 +184,8 @@ const store={get(k,d){try{return localStorage.getItem("cp_"+k)??d}catch{return d
 
 /* ---------- Réglages ---------- */
 // Les premières versions enregistraient Fola d'office : on bascule une seule fois vers la nouvelle voix.
-if(!store.get("voiceV2","")){store.set("voiceV2","1");if(store.get("voice","")==="Fola")store.set("voice","Charon")}
-for(const [id,d] of [["app","Excel"],["proc",""],["key",""],["every","20"],["voice","Charon"],["model",DEFAULT_MODEL]]){
+if(!store.get("voiceV2","")){store.set("voiceV2","1");if(store.get("voice","")==="Fola")store.set("voice","Puck")}
+for(const [id,d] of [["app","Excel"],["proc",""],["key",""],["every","20"],["voice","Puck"],["model",DEFAULT_MODEL]]){
   $(id).value=store.get(id,d);
   $(id).addEventListener("change",()=>store.set(id,$(id).value.trim()));
 }
