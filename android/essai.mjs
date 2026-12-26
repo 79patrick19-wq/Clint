@@ -79,6 +79,7 @@ try{
   const w=await tool("meteo",{ville:"Valenciennes"});ok("météo réelle",w.jours?.length===5&&typeof w.maintenant?.temperature_2m==="number",JSON.stringify(w).slice(0,200));
   const k=await tool("chercher_web",{question:"fibre optique FTTH"});ok("secours Wikipédia réel, clé refusée",/Wikipédia seulement/.test(k.origine)&&k.resultat.length>100,JSON.stringify(k).slice(0,260));
   const ph=await tool("chercher_lieu",{quoi:"pharmacie",ville:"Valenciennes"});ok("lieux réels",ph.lieux?.length>=5&&ph.lieux.some(x=>x.horaires!=="non renseignés"),JSON.stringify(ph).slice(0,900));await js("document.getElementById('actNo').click()");
+  for(const t of ["une","politique","tech","nord"]){const d=JSON.parse(await js(`direct("${t}").then(l=>JSON.stringify(l.map(x=>[x.source,x.date,x.titre])))`));const src=[...new Set(d.map(x=>x[0]))];ok("infos en direct réelles : "+t,src.length>=2,src.join(", ")+" | "+JSON.stringify(d[0]||""))}
   const top=()=>(sh("dumpsys","activity","activities").match(/(?:topResumedActivity|ResumedActivity)[:=].*/)||[""])[0];
   const yes=()=>js("document.getElementById('vYes').click()"),home=async()=>{sh("am","start","-n",P+"/.MainActivity");await nap(2500)};
   await tool("creer_tableau",{nom:"Essai",lignes:[{cellules:["Titre","Nombre"]},{cellules:["A","12,5"]}]});await nap(500);

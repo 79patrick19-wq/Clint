@@ -1,7 +1,7 @@
 name: Infos
 on:
   schedule:
-    - cron: '11,41 * * * *'
+    - cron: '7,27,52 * * * *'
   push:
     branches: [main]
     paths: ['infos/**', '.github/workflows/infos.yml']

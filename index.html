@@ -234,7 +234,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 const $=id=>document.getElementById(id);
 const APP=window.ClintApp||null; // présent seulement dans l'appli Android
 const ENDPOINT="wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=";
-const VERSION=20;
+const VERSION=21;
 const DEFAULT_MODEL="gemini-4-live";
 const store={get(k,d){try{return localStorage.getItem("cp_"+k)??d}catch{return d}},set(k,v){try{localStorage.setItem("cp_"+k,v)}catch{}}};
 
@@ -735,9 +735,23 @@ async function webSearch(q){
 // Revue de presse préparée deux fois par heure par GitHub à partir des flux publics des médias.
 const NEWS="https://raw.githubusercontent.com/79patrick19-wq/Clint/infos/infos.json";
 const flat=t=>String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+// Secours si GitHub a pris du retard : lecture directe de quelques flux, via un service gratuit qui les rend lisibles depuis une page web.
+const FI=x=>["franceinfo","https://www.francetvinfo.fr/"+x+".rss"],LM=x=>["Le Monde","https://www.lemonde.fr/"+x+"/rss_full.xml"],LF=x=>["Le Figaro","https://www.lefigaro.fr/rss/figaro_"+x+".xml"];
+const DIRECT={une:[FI("titres"),LF("actualites"),["France 24","https://www.france24.com/fr/rss"]],politique:[FI("politique"),LM("politique"),LF("politique"),["BFMTV","https://www.bfmtv.com/rss/politique/"]],tech:[["Numerama","https://www.numerama.com/feed/"],["Next","https://next.ink/feed/"],["Frandroid","https://www.frandroid.com/feed"]],
+  monde:[FI("monde"),LM("international"),["RFI","https://www.rfi.fr/fr/rss"]],economie:[FI("economie"),LM("economie"),LF("economie")],sport:[FI("sports"),["RMC Sport","https://rmcsport.bfmtv.com/rss/fil-sport/"]],science:[FI("sciences"),LM("sciences"),["Futura","https://www.futura-sciences.com/rss/actualites.xml"]],nord:[["France 3 Hauts-de-France","https://france3-regions.franceinfo.fr/hauts-de-france/rss"],["ici Nord","https://www.francebleu.fr/rss/nord/rubrique/infos.xml"]]};
+async function direct(k){
+  const tx=h=>new DOMParser().parseFromString(String(h||""),"text/html").body.textContent.replace(/\s+/g," ").trim();
+  const L=await Promise.all(DIRECT[k].map(async([source,u])=>{try{
+    const j=await getJson("https://api.rss2json.com/v1/api.json?rss_url="+encodeURIComponent(u),{signal:AbortSignal.timeout(9000)});
+    return (j.items||[]).map(x=>({titre:tx(x.title).slice(0,180),extrait:tx(x.description).slice(0,220),source,date:new Date(String(x.pubDate).replace(" ","T")+"Z").toISOString(),lien:x.link})).filter(x=>x.titre&&/^https:/.test(x.lien)&&Date.now()-new Date(x.date)<3*864e5);
+  }catch{return []}}));
+  return L.flat().sort((a,b)=>a.date<b.date?1:-1);
+}
 async function news(theme,about){
-  const j=await getJson(NEWS),T=j.themes,k=flat(theme).trim(),words=flat(about).split(/[^a-z0-9]+/).filter(w=>w.length>2||/\d/.test(w)||w==="ia");
-  let L=words.length?Object.values(T).flat():T[Object.hasOwn(T,k)?k:"une"];
+  const j=await getJson(NEWS).catch(()=>({maj:0,themes:{}})),T=j.themes,k=flat(theme).trim(),words=flat(about).split(/[^a-z0-9]+/).filter(w=>w.length>2||/\d/.test(w)||w==="ia");
+  let L=words.length?Object.values(T).flat():(T[Object.hasOwn(T,k)?k:"une"]||[]);
+  let old=Math.round((Date.now()-new Date(j.maj))/6e4);
+  if(old>90){const f=await direct(Object.hasOwn(DIRECT,k)?k:"une");if(f.length){L=words.length?[...f,...L]:f;old=0}else if(!j.maj)throw Error("Revue de presse indisponible pour l'instant.")}
   if(words.length){
     const score=x=>{const t=" "+flat(x.titre+" "+x.extrait).replace(/[^a-z0-9]+/g," ");return words.filter(w=>t.includes(" "+w)).length};
     L=L.map(x=>({...x,n:score(x)})).filter(x=>x.n>=Math.max(1,Math.ceil(words.length/2))).sort((a,b)=>b.n-a.n||(a.date<b.date?1:-1));
@@ -748,7 +762,7 @@ async function news(theme,about){
   // Tour d'horizon : un titre de chaque média avant d'en reprendre un second.
   if(!words.length)out.sort((a,b)=>a.tour-b.tour);
   out.splice(10);
-  const age=Math.round((Date.now()-new Date(j.maj))/6e4);
+  const age=old;
   return {titres:out.map(x=>({titre:x.titre,extrait:x.extrait,source:x.source,publie:human(new Date(x.date))})),
     note:(out.length?"":"Aucun titre sur ce sujet dans la revue de presse des 3 derniers jours. Essaie chercher_web. ")+"Titres et extraits seulement, pas les articles complets."+(age>180?" ATTENTION : revue de presse vieille de "+Math.round(age/60)+" h, préviens l'utilisateur.":""),
     liens:out.map(x=>({titre:x.source+" : "+x.titre,url:x.lien}))};
