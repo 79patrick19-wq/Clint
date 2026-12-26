@@ -75,10 +75,12 @@ try{
   const m=await js("T.a");await nap(3000);ok("micro en discussion",await js("T.a")-m>30);shot("6-discussion");
   // Outils du téléphone
   const tool=async(name,args)=>{await js("T.r=null;1");await js(`T.ws.say({toolCall:{functionCalls:[{id:"x",name:${JSON.stringify(name)},args:${JSON.stringify(args)}}]}})`);await until("!!T.r");return js("T.r")};
+  const w=await tool("meteo",{ville:"Valenciennes"});ok("météo réelle",w.jours?.length===5&&typeof w.maintenant?.temperature_2m==="number",JSON.stringify(w).slice(0,200));
+  const k=await tool("chercher_web",{question:"fibre optique FTTH"});ok("secours Wikipédia réel, clé refusée",/Wikipédia seulement/.test(k.origine)&&k.resultat.length>100,JSON.stringify(k).slice(0,260));
   const top=()=>(sh("dumpsys","activity","activities").match(/(?:topResumedActivity|ResumedActivity)[:=].*/)||[""])[0];
   const yes=()=>js("document.getElementById('vYes').click()"),home=async()=>{sh("am","start","-n",P+"/.MainActivity");await nap(2500)};
   await tool("creer_tableau",{nom:"Essai",lignes:[{cellules:["Titre","Nombre"]},{cellules:["A","12,5"]}]});await nap(500);
-  ok("fiche signalée dans la bulle",await js("!document.getElementById('act').hidden&&!document.getElementById('val').open"));shot("8-fiche-bulle");
+  ok("fiche tient dans la bulle",await js("[...document.querySelectorAll('#act a,#stop,#mic')].every(e=>{const r=e.getBoundingClientRect();return r.height>0&&r.top>=0&&r.bottom<=innerHeight})"));ok("fiche signalée dans la bulle",await js("!document.getElementById('act').hidden&&!document.getElementById('val').open"));shot("8-fiche-bulle");
   await js("document.querySelector('#act a').click()");await nap(3500);ok("fiche ouverte en grand",await js("document.getElementById('val').open&&!document.documentElement.classList.contains('bulle')"));shot("9-fiche");
   ok("rien avant validation",!/Essai/.test(sh("ls","/sdcard/Download")));await yes();await nap(3000);
   const f=sh("ls","-l","/sdcard/Download");ok("fichier enregistré",/Essai - .*\.xlsx/.test(f),f.trim().split("\n").at(-1));

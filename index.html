@@ -96,6 +96,7 @@ html.bulle,html.bulle body{background:transparent;overflow:hidden}
 .bulle.ouverte #live #liveSlot{width:104px;height:104px;margin:-6px 0 -8px}
 .bulle.ouverte #cap{display:flex;font-size:.98rem;height:4.05em;margin-bottom:10px}
 .bulle.ouverte .bar{display:flex;gap:8px}.bulle.ouverte #act:not([hidden]){display:flex}
+.bulle.ouverte .dock:has(#act:not([hidden])) #liveSlot{width:56px;height:56px;margin:0}.bulle.ouverte .dock:has(#act:not([hidden])) #cap{height:2.7em}
 .bulle.ouverte #check{display:flex!important}.bulle.ouverte .talk #check{display:none!important}
 .bulle.ouverte .round{width:50px;height:50px}.bulle.ouverte .main{min-height:50px}
 .bulle.ouverte #openLog{display:none}.bulle.ouverte #back{display:grid}
@@ -230,7 +231,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 const $=id=>document.getElementById(id);
 const APP=window.ClintApp||null; // présent seulement dans l'appli Android
 const ENDPOINT="wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=";
-const VERSION=15;
+const VERSION=16;
 const DEFAULT_MODEL="gemini-4-live";
 const store={get(k,d){try{return localStorage.getItem("cp_"+k)??d}catch{return d}},set(k,v){try{localStorage.setItem("cp_"+k,v)}catch{}}};
 
