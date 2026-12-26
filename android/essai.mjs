@@ -28,9 +28,9 @@ async function link(){
   throw Error("page introuvable, vu : "+seen);
 }
 const until=async(e,t=20000)=>{for(const f=Date.now()+t;Date.now()<f;await nap(500))if(await js(e))return true;return false};
-const FAKE=`window.T={a:0,v:0,last:"",txt:[]};window.WebSocket=class{
- static OPEN=1;constructor(){this.readyState=1;setTimeout(()=>this.onopen?.({}),50)}
- send(m){const j=JSON.parse(m),r=j.realtimeInput||{};if(j.setup)this.say({setupComplete:{}});if(r.audio)T.a++;if(r.video){T.v++;T.last=r.video.data}
+const FAKE=`window.T={r:null,a:0,v:0,last:"",txt:[]};window.WebSocket=class{
+ static OPEN=1;constructor(){T.ws=this;this.readyState=1;setTimeout(()=>this.onopen?.({}),50)}
+ send(m){const j=JSON.parse(m),r=j.realtimeInput||{};if(j.setup)this.say({setupComplete:{}});if(r.audio)T.a++;if(j.toolResponse)T.r=j.toolResponse.functionResponses[0].response;if(r.video){T.v++;T.last=r.video.data}
   if(r.text){T.txt.push(r.text);this.say({serverContent:{outputTranscription:{text:"Je te suis."},turnComplete:true}})}}
  say(o){setTimeout(()=>this.onmessage?.({data:JSON.stringify(o)}),50)}close(){this.readyState=3}addEventListener(k,f){this["on"+k]=f}};1`;
 // La page ne passe en mode bulle qu'une fois la fenêtre flottante acceptée par Android.
@@ -38,7 +38,7 @@ const bubble=()=>js("document.documentElement.classList.contains('bulle')&&inner
 // Même comparaison que l'appli pour décider si l'écran a changé.
 const moved=a=>js(`(async()=>{const t=async d=>{const i=new Image();i.src="data:image/jpeg;base64,"+d;await i.decode();const c=document.createElement("canvas");c.width=64;c.height=36;const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(i,0,0,64,36);return thumb({kind:"app",shot:i,tx:x})};return changed(await t("${a}"),await t(T.last))})()`);
 try{
-  for(const p of ["RECORD_AUDIO","POST_NOTIFICATIONS","CAMERA"])sh("pm","grant",P,"android.permission."+p);
+  for(const p of ["RECORD_AUDIO","POST_NOTIFICATIONS","CAMERA","READ_CALENDAR"])sh("pm","grant",P,"android.permission."+p);
   sh("appops","set",P,"SYSTEM_ALERT_WINDOW","allow");sh("appops","set",P,"PROJECT_MEDIA","allow");
   sh("am","start","-W","-n",P+"/.MainActivity");await link();
   ok("page chargée",await until("document.readyState==='complete'&&location.href.includes('/Clint/')&&!!window.ClintApp",60000),await js("navigator.userAgent"));
@@ -73,8 +73,25 @@ try{
   const tl=adb("logcat","-d","-v","epoch","-s","Clint").split("\n"),at=x=>+tl.filter(l=>l.includes(x)).at(-1)?.trim().split(/\s+/)[0],own=Math.round((at("bulle prête")-at("départ de Clint"))*1000);
   ok("bulle rapide",own>=0&&own<3000,`après ${own} ms dans l'appli`);
   const m=await js("T.a");await nap(3000);ok("micro en discussion",await js("T.a")-m>30);shot("6-discussion");
+  // Outils du téléphone
+  const tool=async(name,args)=>{await js("T.r=null;1");await js(`T.ws.say({toolCall:{functionCalls:[{id:"x",name:${JSON.stringify(name)},args:${JSON.stringify(args)}}]}})`);await until("!!T.r");return js("T.r")};
+  const top=()=>(sh("dumpsys","activity","activities").match(/(?:topResumedActivity|ResumedActivity)[:=].*/)||[""])[0];
+  const yes=()=>js("document.getElementById('vYes').click()"),home=async()=>{sh("am","start","-n",P+"/.MainActivity");await nap(2500)};
+  await tool("creer_tableau",{nom:"Essai",lignes:[{cellules:["Titre","Nombre"]},{cellules:["A","12,5"]}]});await nap(500);
+  ok("fiche signalée dans la bulle",await js("!document.getElementById('act').hidden&&!document.getElementById('val').open"));shot("8-fiche-bulle");
+  await js("document.querySelector('#act a').click()");await nap(3500);ok("fiche ouverte en grand",await js("document.getElementById('val').open&&!document.documentElement.classList.contains('bulle')"));shot("9-fiche");
+  ok("rien avant validation",!/Essai/.test(sh("ls","/sdcard/Download")));await yes();await nap(3000);
+  const f=sh("ls","-l","/sdcard/Download");ok("fichier enregistré",/Essai - .*\.xlsx/.test(f),f.trim().split("\n").at(-1));
+  await home();const ag=await js("ClintApp.agenda(Date.now(),Date.now()+864e5)");ok("agenda lisible",ag==="[]",ag);
+  ok("agenda fermé par défaut",/désactivée/.test((await tool("lire_agenda",{du:"2026-12-27"})).erreur));
+  const list=JSON.parse(await js("ClintApp.apps()"));ok("applis listées",list.length>5,list.map(x=>x.nom).join(", "));
+  await tool("proposer_appli",{nom:"Settings"});await yes();await nap(3000);ok("ouvre une appli",/settings/i.test(top()),top());await home();
+  await tool("proposer_a_claude",{texte:"Bonjour"});await yes();await nap(800);ok("Claude absent expliqué",/pas été trouvée/.test(await js("document.getElementById('vErr').innerText")));await js("document.getElementById('vNo').click()");
+  await tool("proposer_rendez_vous",{titre:"Chantier",debut:"2027-01-04T10:00"});await yes();await nap(3500);const ev=await js("document.getElementById('vErr').hidden?'ouvert':document.getElementById('vErr').innerText");ok("agenda : ouvert ou absence expliquée",/ouvert|Aucune appli/.test(ev),ev+" "+top());shot("10-agenda");await home();await js("CARD&&document.getElementById('vNo').click()");
+  await tool("proposer_email",{objet:"Réunion & café",corps:"Bonjour,\nà demain"});await yes();await nap(3500);const em=await js("document.getElementById('vErr').hidden?'ouvert':document.getElementById('vErr').innerText");ok("mail : ouvert ou absence expliquée",/ouvert|Aucune messagerie/.test(em),em+" "+top());await home();
+  ok("Clint toujours là",await until("T.ws.readyState===1&&!!window.S||T.a>0"));
   // Captures réduites dans le journal, lisibles sans télécharger d'archive.
-  for(const n of ["1-accueil","2-bulle","4-panneau","5-deplace","7-session","6-discussion"]){
+  for(const n of ["1-accueil","2-bulle","4-panneau","5-deplace","7-session","6-discussion","8-fiche-bulle","9-fiche"]){
     const d=readFileSync(`${out}/${n}.png`).toString("base64");
     const j=await js(`new Promise(r=>{const i=new Image();i.onload=()=>{const c=document.createElement("canvas");c.width=400;c.height=400*i.height/i.width;c.getContext("2d").drawImage(i,0,0,c.width,c.height);r(c.toDataURL("image/jpeg",.6).split(",")[1])};i.src="data:image/png;base64,${d}"})`);
     console.log(`IMG ${n} ${j}`);

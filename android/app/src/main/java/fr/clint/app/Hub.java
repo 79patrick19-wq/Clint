@@ -53,7 +53,7 @@ final class Hub {
     static final int FOND = Color.rgb(8, 20, 27);
     static final String TAG = "Clint";
     private static final String HOST = "79patrick19-wq.github.io", PATH = "/Clint/";
-    private static final int P_SESSION = 1, P_CAMERA = 2, R_OVERLAY = 3, R_SCREEN = 4, R_FILE = 5;
+    private static final int P_SESSION = 1, P_CAMERA = 2, R_OVERLAY = 3, R_SCREEN = 4, R_FILE = 5, P_AGENDA = 6;
     private static final int PETITE = 112, LARGE = 320, HAUTE = 262;
 
     private static Hub hub;
@@ -389,6 +389,7 @@ final class Hub {
     void onPermissions(int code) {
         if (code == P_SESSION) next();
         if (code == P_CAMERA && camera != null) allow(camera);
+        if (code == P_AGENDA) js("window.clintAgendaOk(" + has(Manifest.permission.READ_CALENDAR) + ")");
     }
 
     void onResult(int code, int result, Intent data) {
@@ -437,6 +438,30 @@ final class Hub {
         @JavascriptInterface public void size(boolean open) { main.post(() -> resize(open)); }
 
         @JavascriptInterface public void toast(String t) { main.post(() -> Hub.this.toast(t)); }
+
+        // Outils : chacun rend "" si tout va bien, sinon le message d'erreur. La page ne les appelle qu'après validation.
+        @JavascriptInterface public String save(String name, String mime, String b64) { return Outils.save(app, name, mime, b64); }
+
+        @JavascriptInterface public String mail(String uri) { return Outils.mail(app, uri); }
+
+        @JavascriptInterface public String share(String text, String pkg) { return Outils.share(app, text, pkg); }
+
+        @JavascriptInterface public String event(String title, double from, double to, String place, String notes) {
+            return Outils.event(app, title, (long) from, (long) to, place, notes);
+        }
+
+        @JavascriptInterface public String apps() { return Outils.apps(app); }
+
+        @JavascriptInterface public String launch(String pkg) { return Outils.launch(app, pkg); }
+
+        @JavascriptInterface public String agenda(double from, double to) { return Outils.agenda(app, (long) from, (long) to); }
+
+        @JavascriptInterface public void agendaAllow() {
+            main.post(() -> {
+                if (has(Manifest.permission.READ_CALENDAR)) js("window.clintAgendaOk(true)");
+                else if (act != null) act.requestPermissions(new String[]{Manifest.permission.READ_CALENDAR}, P_AGENDA);
+            });
+        }
 
         @JavascriptInterface public String frame() {
             ClintService s = svc;
