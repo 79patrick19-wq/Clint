@@ -69,7 +69,7 @@ try{
   ok("micro actif par-dessus une autre appli",b.a-a.a>60,`${b.a-a.a} paquets en 6 s`);
   ok("écran suivi",b.v-a.v>=4,`${b.v-a.v} images en 6 s`);ok("page jamais masquée",!a.h,"largeur "+a.w);
   writeFileSync(`${out}/3-vu-par-clint.jpg`,Buffer.from(b.l,"base64"));
-  await nap(1500);const mv=await moved(b.l);ok("image stable malgré l'animation",!mv);if(mv)writeFileSync(`${out}/3b-instable.jpg`,Buffer.from(await js("T.last"),"base64"));
+  await nap(1500);const mv=await moved(b.l);ok("image stable malgré l'animation",!mv);if(mv)console.log("DIFF",await js(`(async()=>{const t=async d=>{const i=new Image();i.src="data:image/jpeg;base64,"+d;await i.decode();const c=document.createElement("canvas");c.width=64;c.height=36;const x=c.getContext("2d");x.drawImage(i,0,0,64,36);return thumb({kind:"app",shot:i,tx:x})};const a=await t("${b.l}"),z=await t(T.last),o=[];for(let i=128;i<z.length;i++)if(Math.abs(a[i]-z[i])>10)o.push((i%64)+","+(i>>6)+":"+Math.round(a[i])+">"+Math.round(z[i]));return o.length+" "+o.slice(0,30).join(" ")})()`));if(mv)writeFileSync(`${out}/3b-instable.jpg`,Buffer.from(await js("T.last"),"base64"));
   // Appui de presque une seconde : il doit ouvrir le panneau comme un appui bref
   await calm();const c0=where(),p0=Date.now();sh("input","swipe",...c0,...c0,"900");
   ok("panneau ouvert",await until("innerWidth>=300&&document.documentElement.classList.contains('ouverte')",10000),`après ${Date.now()-p0} ms ; `+await js("innerWidth+' '+document.documentElement.className"));await nap(600);shot("4-panneau");
@@ -149,8 +149,10 @@ try{
   await js("document.getElementById('fYes').click()");await nap(800);ok("tableau donné sans couper",/Appelle lire_tableau/.test(await js("T.txt.at(-1)"))&&await js("!!S&&FILE.cells===4"));
   await js("FILE=null");await partage("VIEW");ok("ouvrir avec Clint",await js("document.getElementById('fdlg').open"));await js("document.getElementById('fNo').click()");
   ok("Clint proposé pour les tableaux",/fr\.clint/.test(sh("cmd","package","query-activities","--brief","-a","android.intent.action.SEND","-t","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")));
-  await tool("demander_tableau",{});await yes();await nap(3500);ok("choix du fichier",/documentsui|picker/i.test(top()),top());sh("input","keyevent","KEYCODE_BACK");await nap(3000);
-  ok("retour du choix, session gardée",await js("!!S&&!document.documentElement.classList.contains('bulle')"));
+  await tool("demander_tableau",{});await yes();await nap(3500);ok("choix du fichier",/documentsui|picker/i.test(top()),top());
+  // Le sélecteur rouvre sur le dernier dossier : Retour remonte d'abord les dossiers, puis ferme.
+  let back=0;while(/documentsui|picker/i.test(top())&&back<6){sh("input","keyevent","KEYCODE_BACK");back++;await nap(1200)}await nap(1800);
+  ok("retour du choix, session gardée",await js("!!S&&!document.documentElement.classList.contains('bulle')"),`après ${back} retours ; ${await js("[!!S,document.documentElement.className].join()")} ; ${top()}`);
   ok("Clint toujours là",await until("T.ws.readyState===1&&!!window.S||T.a>0"));
   // Captures réduites dans le journal, lisibles sans télécharger d'archive.
   for(const n of ["1-accueil","2-bulle","4-panneau","5-deplace","7-session","6-discussion","12-pause","13-dossier","8-fiche-bulle","9-fiche"]){
