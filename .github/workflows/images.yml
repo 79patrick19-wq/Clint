@@ -1,0 +1,10 @@
+name: Images
+on: {push: {paths: [.github/workflows/images.yml]}}
+permissions: {contents: read}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          M=$(ls -d $ANDROID_HOME/cmdline-tools/*/bin/sdkmanager | tail -1); $M --version | sed 's/^/R sdkmanager /'
+          $M --list --channel=3 2>/dev/null | grep -E "system-images;android-(3[6-9]|C|D)[^;]*;google.*x86_64|platforms;android-3[6-9]" | sed 's/^/R /'
