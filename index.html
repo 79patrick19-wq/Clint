@@ -118,6 +118,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
     <button class="main" id="goCam"><svg class="i" viewBox="0 0 24 24"><rect x="2.5" y="6" width="13" height="12" rx="3.5"/><path d="m15.5 11 6-3.5v9l-6-3.5"/></svg>Filmer mon écran</button>
     <button class="main alt" id="goScr"><svg class="i" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="3"/><path d="M12 13.5v-6m-3 2.7 3-2.9 3 2.9M8 21h8"/></svg>Partager l'écran</button>
     <p class="help" id="scrHelp" style="text-align:center;margin:0"></p>
+    <p class="help" id="ver" style="text-align:center;margin:0"></p>
   </div>
 </main>
 
@@ -181,12 +182,13 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 "use strict";
 const $=id=>document.getElementById(id);
 const ENDPOINT="wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=";
+const VERSION=11;
 const DEFAULT_MODEL="gemini-4-live";
 const store={get(k,d){try{return localStorage.getItem("cp_"+k)??d}catch{return d}},set(k,v){try{localStorage.setItem("cp_"+k,v)}catch{}}};
 
 /* ---------- Réglages ---------- */
-// Les premières versions enregistraient Fola d'office : on bascule une seule fois vers la nouvelle voix.
-if(!store.get("voiceV2","")){store.set("voiceV2","1");if(store.get("voice","")==="Fola")store.set("voice","Puck")}
+// Remet une seule fois la voix Puck, choisie par l'utilisateur, sur les appareils réglés avant. Un choix fait ensuite est respecté.
+if(!store.get("voiceV3","")){store.set("voiceV3","1");store.set("voice","Puck")}
 for(const [id,d] of [["app","Excel"],["proc",""],["key",""],["every","20"],["voice","Puck"],["model",DEFAULT_MODEL]]){
   $(id).value=store.get(id,d);
   $(id).addEventListener("change",()=>store.set(id,$(id).value.trim()));
@@ -607,7 +609,17 @@ $("goTalk").onclick=()=>start("talk");
 $("auto").checked=store.get("auto","0")==="1";
 $("auto").onchange=()=>store.set("auto",$("auto").checked?"1":"0");
 // Démarrage direct : l'accord a été donné une fois pour toutes avec l'interrupteur, sur cet appareil.
-if($("auto").checked&&$("key").value&&!document.hidden){$("ok").checked=true;start("talk")}
+async function boot(){
+  // GitHub et le téléphone gardent d'anciennes pages : on compare avec la version en ligne et on recharge une fois si besoin.
+  try{
+    const v=(await (await fetch("version.json?"+Date.now(),{cache:"no-store",signal:AbortSignal.timeout(2500)})).json()).version;
+    if(v>VERSION&&!S&&sessionStorage.getItem("cp_maj")!==String(v)){sessionStorage.setItem("cp_maj",v);location.replace(location.pathname+"?v="+v);return}
+  }catch{}
+  if(!S&&$("auto").checked&&$("key").value&&!document.hidden){$("ok").checked=true;start("talk")}
+}
+const showVer=()=>$("ver").textContent="Voix : "+$("voice").selectedOptions[0].textContent+" · version "+VERSION;
+$("voice").addEventListener("change",showVer);showVer();
+boot();
 $("stop").onclick=end;
 $("check").onclick=()=>verify(false);
 $("orb").onclick=()=>{if(!S||S.kind==="talk")return;navigator.vibrate?.(15);verify(false)};
