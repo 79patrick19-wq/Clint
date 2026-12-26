@@ -231,7 +231,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 const $=id=>document.getElementById(id);
 const APP=window.ClintApp||null; // présent seulement dans l'appli Android
 const ENDPOINT="wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=";
-const VERSION=16;
+const VERSION=17;
 const DEFAULT_MODEL="gemini-4-live";
 const store={get(k,d){try{return localStorage.getItem("cp_"+k)??d}catch{return d}},set(k,v){try{localStorage.setItem("cp_"+k,v)}catch{}}};
 
@@ -467,6 +467,7 @@ const param=d=>({type:"OBJECT",properties:{recherche:{type:"STRING",description:
 const P=(o,req)=>({type:"OBJECT",properties:Object.fromEntries(Object.entries(o).map(([k,v])=>[k,typeof v==="string"?{type:"STRING",description:v}:v])),required:req});
 const NEWTOOLS=[
   {name:"chercher_web",description:"Cherche une information sur internet. À utiliser pour tout ce qui est récent, chiffré, local ou dont tu n'es pas sûr.",parameters:P({question:"Question complète et précise, sans nom de personne privée ni donnée confidentielle"},["question"])},
+  {name:"actualites",description:"Actualité récente des médias français. À utiliser en premier pour les infos, la politique, la tech, le sport ou un événement en cours.",parameters:P({theme:{type:"STRING",description:"Thème ; nord = Hauts-de-France",enum:["une","politique","tech","monde","economie","sport","science","nord"]},sujet:"Un à trois mots-clés si la demande porte sur un sujet précis. Vide pour un tour d'horizon."},["theme"])},
   {name:"meteo",description:"Météo actuelle et prévisions à 5 jours.",parameters:P({ville:"Nom de la ville"},["ville"])},
   {name:"calculer",description:"Calcul exact. À utiliser pour tout calcul au-delà du calcul mental simple.",parameters:P({calcul:"Expression, par exemple (120*3,5)*1,2 ou 20%*450"},["calcul"])},
   {name:"lire_agenda",description:"Lit les rendez-vous de l'agenda Google du téléphone.",parameters:P({du:"Premier jour, AAAA-MM-JJ",au:"Dernier jour, AAAA-MM-JJ"},["du"])},
@@ -675,6 +676,27 @@ async function webSearch(q){
   if(!p.length)throw Error("Recherche web indisponible ("+why.slice(0,160)+") et rien sur Wikipédia.");
   return {texte:p.map(x=>x.title+" : "+x.extract).join("\n\n").slice(0,3000),origine:"Wikipédia seulement, car la recherche Google n'a pas répondu ("+why.slice(0,120)+"). Peut ne pas être à jour",sources:p.map(x=>({titre:x.title+" (Wikipédia)",url:x.fullurl}))};
 }
+// Revue de presse préparée deux fois par heure par GitHub à partir des flux publics des médias.
+const NEWS="https://raw.githubusercontent.com/79patrick19-wq/Clint/infos/infos.json";
+const flat=t=>String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+async function news(theme,about){
+  const j=await getJson(NEWS),T=j.themes,k=flat(theme).trim(),words=flat(about).split(/[^a-z0-9]+/).filter(w=>w.length>2||/\d/.test(w)||w==="ia");
+  let L=words.length?Object.values(T).flat():T[Object.hasOwn(T,k)?k:"une"];
+  if(words.length){
+    const score=x=>{const t=" "+flat(x.titre+" "+x.extrait).replace(/[^a-z0-9]+/g," ");return words.filter(w=>t.includes(" "+w)).length};
+    L=L.map(x=>({...x,n:score(x)})).filter(x=>x.n>=Math.max(1,Math.ceil(words.length/2))).sort((a,b)=>b.n-a.n||(a.date<b.date?1:-1));
+  }
+  // Trois titres au plus par média, pour croiser les points de vue.
+  const per={},seen=new Set(),out=[];
+  for(const x of L){if(seen.has(x.lien)||(per[x.source]=(per[x.source]||0)+1)>3)continue;seen.add(x.lien);out.push({...x,tour:per[x.source]})}
+  // Tour d'horizon : un titre de chaque média avant d'en reprendre un second.
+  if(!words.length)out.sort((a,b)=>a.tour-b.tour);
+  out.splice(10);
+  const age=Math.round((Date.now()-new Date(j.maj))/6e4);
+  return {titres:out.map(x=>({titre:x.titre,extrait:x.extrait,source:x.source,publie:human(new Date(x.date))})),
+    note:(out.length?"":"Aucun titre sur ce sujet dans la revue de presse des 3 derniers jours. Essaie chercher_web. ")+"Titres et extraits seulement, pas les articles complets."+(age>180?" ATTENTION : revue de presse vieille de "+Math.round(age/60)+" h, préviens l'utilisateur.":""),
+    liens:out.map(x=>({titre:x.source+" : "+x.titre,url:x.lien}))};
+}
 async function weather(city){
   const g=(await getJson("https://geocoding-api.open-meteo.com/v1/search?"+new URLSearchParams({name:city,count:"1",language:"fr"}))).results?.[0];
   if(!g)throw Error("Ville introuvable : "+city);
@@ -757,6 +779,7 @@ const stamp=()=>{const d=new Date(),z=n=>String(n).padStart(2,"0");return z(d.ge
 const safeName=n=>String(n||"Tableau").replace(/[\\/:*?"<>|\x00-\x1f]/g," ").replace(/\s+/g," ").trim().slice(0,60)||"Tableau";
 const DO={
   async chercher_web(s,a){const q=String(a.question||"").trim().slice(0,400);if(!q)throw Error("Question vide.");status("Je cherche…");let r;try{r=await webSearch(q)}finally{if(S===s)status(ORB[$("orb").dataset.state]||"")}if(S===s)sources(r);return {resultat:r.texte,origine:r.origine,sources:r.sources.map(x=>x.titre)}},
+  async actualites(s,a){const {liens,...r}=await news(a.theme,a.sujet);if(S===s)sources({sources:liens});return r},
   async meteo(s,a){return weather(String(a.ville||"").trim().slice(0,80))},
   calculer(s,a){return {resultat:calc(a.calcul)}},
   lire_agenda(s,a){return agenda(a)},
@@ -816,7 +839,9 @@ function capacites(){
   return `
 CE QUE TU SAIS FAIRE, en plus de discuter : te renseigner et préparer. L'utilisateur a toujours le dernier mot.
 Date et heure : ${human(new Date())}.
-- Se renseigner sans demander : chercher_web, meteo, calculer, lire_agenda. Annonce-le en deux mots, « je regarde », puis donne la réponse et cite la source à l'oral. Si l'outil échoue ou ne répond pas à la question, dis-le ; n'invente pas à la place. Ne mets jamais de donnée client, interne ou de nom de particulier dans une recherche.
+- Se renseigner sans demander : actualites, chercher_web, meteo, calculer, lire_agenda. Annonce-le en deux mots, « je regarde », puis donne la réponse et cite la source à l'oral. Si l'outil échoue ou ne répond pas à la question, dis-le ; n'invente pas à la place. Ne mets jamais de donnée client, interne ou de nom de particulier dans une recherche.
+- Les infos : appelle toujours actualites, ne te fie jamais à ta mémoire pour l'actualité. Raconte les trois plus marquantes avec tes mots, une ou deux phrases chacune, en citant le média, puis laisse-le rebondir. S'il veut creuser, utilise chercher_web ; si ça n'apporte rien de plus, dis que tu n'as que le titre et l'extrait, et que les liens sont dans le journal. Ne complète jamais un titre avec des suppositions.
+- Politique et sujets sensibles : rapporte les faits et qui dit quoi, à égalité entre les camps, signale quand les médias divergent, et présente une tribune ou un éditorial comme une opinion, pas comme un fait. Tu ne donnes ni ton avis ni consigne de vote. Pas de vanne sur un drame, des victimes ou les convictions de quelqu'un.
 - Préparer une fiche : proposer_email, proposer_rendez_vous, proposer_texte, proposer_a_claude, proposer_appli, modifier_tableau, creer_tableau. Fais-le quand il te le demande. S'il manque une information indispensable, demande-la d'abord ; sinon fais une hypothèse et annonce-la.
 - Une fiche affichée n'est PAS une action faite. Ne dis jamais « c'est envoyé », « c'est corrigé » ou « c'est noté dans l'agenda ». Un « oui » à voix haute ne valide pas : c'est lui qui appuie. Un message commençant par [APPLI] vient de l'application et te dit ce qu'il a décidé.
 - Emails et textes : ton naturel et professionnel, vouvoiement par défaut, prêt à envoyer, sans crochets à compléter si possible. Résume la fiche en une phrase, ne la lis pas en entier.
