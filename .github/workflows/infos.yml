@@ -1,0 +1,28 @@
+name: Infos
+on:
+  schedule:
+    - cron: '11,41 * * * *'
+  push:
+    branches: [main]
+    paths: ['infos/**', '.github/workflows/infos.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: infos
+jobs:
+  infos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir sortie && python3 infos/infos.py sortie/infos.json
+      # Branche « infos » réservée à ce fichier, réécrite à chaque fois : l'historique du projet reste propre.
+      - run: |
+          cd sortie
+          git init -qb infos
+          git config user.name "Clint infos"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add infos.json && git commit -qm "Infos"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" infos
+        env: {GH_TOKEN: '${{ github.token }}'}
