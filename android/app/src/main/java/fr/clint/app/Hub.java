@@ -12,6 +12,7 @@ import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
+import android.media.projection.MediaProjectionConfig;
 import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.Build;
@@ -69,7 +70,7 @@ final class Hub {
     private WebView web;
     private MainActivity act;
     private volatile ClintService svc;
-    private Drag bubble;
+    private volatile Drag bubble;
     private WindowManager.LayoutParams lp;
     private int posX = -1, posY = -1;
     private boolean active, askedOverlay, askedPerms;
@@ -218,6 +219,17 @@ final class Hub {
         if (active) showBubble();
     }
 
+    /** Zone de la bulle à l'écran, ou null. Appelé depuis le fil de la page. */
+    Rect bubbleArea() {
+        Drag b = bubble;
+        if (b == null) return null;
+        int[] p = new int[2];
+        b.getLocationOnScreen(p);
+        return new Rect(p[0], p[1], p[0] + b.getWidth(), p[1] + b.getHeight());
+    }
+
+    int screenWidth() { return wm.getMaximumWindowMetrics().getBounds().width(); }
+
     private int dp(int v) { return Math.round(v * app.getResources().getDisplayMetrics().density); }
 
     private void showBubble() {
@@ -225,8 +237,6 @@ final class Hub {
         detach();
         ctx.setBaseContext(app);
         int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED;
-        // Masquée dans la capture : son animation ferait croire à Clint que l'écran change sans arrêt.
-        if (!BuildConfig.DEBUG) flags |= WindowManager.LayoutParams.FLAG_SECURE;
         lp = new WindowManager.LayoutParams(dp(PETITE), dp(PETITE), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, flags, PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.START;
         Rect r = wm.getMaximumWindowMetrics().getBounds();
@@ -348,7 +358,10 @@ final class Hub {
         if ("app".equals(kind)) {
             if (act == null) { ready(false, "Rouvre Clint, puis réessaie."); return; }
             MediaProjectionManager m = (MediaProjectionManager) app.getSystemService(Context.MEDIA_PROJECTION_SERVICE);
-            act.startActivityForResult(m.createScreenCaptureIntent(), R_SCREEN);
+            // Écran entier d'office : le partage d'une seule appli ne suivrait pas l'utilisateur ailleurs.
+            Intent ask = Build.VERSION.SDK_INT >= 34
+                    ? m.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay()) : m.createScreenCaptureIntent();
+            act.startActivityForResult(ask, R_SCREEN);
         } else ready(true, null);
     }
 

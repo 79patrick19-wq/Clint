@@ -214,7 +214,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 const $=id=>document.getElementById(id);
 const APP=window.ClintApp||null; // présent seulement dans l'appli Android
 const ENDPOINT="wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=";
-const VERSION=13;
+const VERSION=14;
 const DEFAULT_MODEL="gemini-4-live";
 const store={get(k,d){try{return localStorage.getItem("cp_"+k)??d}catch{return d}},set(k,v){try{localStorage.setItem("cp_"+k,v)}catch{}}};
 
@@ -240,7 +240,11 @@ $("closeApps").onclick=()=>$("apps").close();
 for(const d of [$("cfg"),$("hist"),$("apps"),$("mem"),$("fdlg")])d.addEventListener("click",e=>{if(e.target===d)d.close()});
 $("err").onclick=()=>fail("");
 const canShare=!!APP||!!navigator.mediaDevices?.getDisplayMedia && !/Android|iPhone|iPad/i.test(navigator.userAgent);
-if(APP)$("goScr").lastChild.textContent="Me suivre dans mes applis";
+if(APP){
+  $("goScr").lastChild.textContent="Me suivre dans mes applis";$("goScr").classList.remove("alt");
+  $("goCam").lastChild.textContent="Filmer un autre écran";$("goCam").classList.add("alt");
+  $("goFile").before($("goScr"),$("scrHelp"));
+}
 $("goScr").hidden=!canShare;
 $("scrHelp").textContent=APP?"Clint devient une bulle et voit l'écran que tu partages.":canShare?"Sur PC, le partage d'écran est bien plus lisible que la caméra.":"Pour un partage d'écran, ouvre cette page sur ton PC.";
 
@@ -253,7 +257,7 @@ function fail(t){if(t&&APP&&document.documentElement.classList.contains("bulle")
 function prompt(s){
   const talk=s.kind==="talk";
   const steps=$("proc").value.trim();
-  return `Tu t'appelles Clint, un prénom d'homme : parle de toi au masculin. Tu es le copilote vocal d'un utilisateur de ${$("app").value} (Microsoft 365, interface en français). ${talk?"Dans cette session vous discutez seulement de vive voix : tu ne vois RIEN, ni écran ni caméra"+(FILE?", mais tu as reçu le contenu d'un tableau, donné plus bas":"")+". S'il veut un contrôle visuel, dis-lui d'arrêter et de choisir la caméra ou le partage d'écran. Parlez de ce qu'il veut, pas seulement du travail.":""+(s.kind==="app"?"Tu l'accompagnes sur son téléphone : tu vois en direct l'écran qu'il partage, environ une image par seconde, pendant qu'il passe d'une appli à l'autre. Tu es une petite bulle posée par-dessus : si tu vois un rond noir ou coloré, c'est toi, n'en parle pas. Suis ses modifications au fur et à mesure. Si une notification ou une conversation privée apparaît, ignore-la.":"Tu vois son écran en direct, filmé ou partagé, à environ une image par seconde.")+""}
+  return `Tu t'appelles Clint, un prénom d'homme : parle de toi au masculin. Tu es le copilote vocal d'un utilisateur de ${$("app").value} (Microsoft 365, interface en français). ${talk?"Dans cette session vous discutez seulement de vive voix : tu ne vois RIEN, ni écran ni caméra"+(FILE?", mais tu as reçu le contenu d'un tableau, donné plus bas":"")+". S'il veut un contrôle visuel, dis-lui d'arrêter et de choisir la caméra ou le partage d'écran. Parlez de ce qu'il veut, pas seulement du travail.":""+(s.kind==="app"?"Tu l'accompagnes sur son téléphone : tu vois en direct l'écran qu'il partage, environ une image par seconde, pendant qu'il passe d'une appli à l'autre. Tu es une petite bulle posée par-dessus : elle apparaît comme un carré gris uni sur l'image, n'en parle pas ; si ce carré cache ce que tu dois lire, demande de déplacer ta bulle. Suis ses modifications au fur et à mesure. Si une notification ou une conversation privée apparaît, ignore-la.":"Tu vois son écran en direct, filmé ou partagé, à environ une image par seconde.")+""}
 Réponds quand on t'appelle Clint, même si la transcription écrit Clinte, Klint ou Quint. Ne répète pas ton nom à chaque phrase.
 Parle toujours en français, d'une voix claire, naturelle et chaleureuse. Une à trois phrases courtes en général ; développe seulement s'il le demande. Quand tu contrôles une étape, donne la conclusion d'abord.
 

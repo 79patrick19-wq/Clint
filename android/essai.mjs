@@ -33,7 +33,7 @@ const FAKE=`window.T={a:0,v:0,last:"",txt:[]};window.WebSocket=class{
  send(m){const j=JSON.parse(m),r=j.realtimeInput||{};if(j.setup)this.say({setupComplete:{}});if(r.audio)T.a++;if(r.video){T.v++;T.last=r.video.data}
   if(r.text){T.txt.push(r.text);this.say({serverContent:{outputTranscription:{text:"Je te suis."},turnComplete:true}})}}
  say(o){setTimeout(()=>this.onmessage?.({data:JSON.stringify(o)}),50)}close(){this.readyState=3}addEventListener(k,f){this["on"+k]=f}};1`;
-const bubble=()=>sh("dumpsys","window","windows").split("Window #").find(w=>w.includes(P)&&/ty=APPLICATION_OVERLAY/.test(w));
+const bubble=()=>/ty=APPLICATION_OVERLAY/.test(sh("dumpsys","window","windows").split(/\n\s*Window #/).filter(w=>w.includes("package="+P)||w.includes(P)).join(""));
 try{
   for(const p of ["RECORD_AUDIO","POST_NOTIFICATIONS","CAMERA"])sh("pm","grant",P,"android.permission."+p);
   sh("appops","set",P,"SYSTEM_ALERT_WINDOW","allow");sh("appops","set",P,"PROJECT_MEDIA","allow");
@@ -44,19 +44,21 @@ try{
   await js("document.getElementById('ok').checked=true;document.getElementById('goScr').click()");
   ok("session démarrée",await until("T.v>0"),await js("document.getElementById('err')?.innerText||''"));await nap(3000);
   ok("bulle affichée",!!bubble());
-  sh("am","start","-a","android.settings.SETTINGS");await nap(4000);shot("2-bulle");
+  sh("am","start","-a","android.intent.action.DIAL");await nap(5000);shot("2-bulle");
   const a=await js("({a:T.a,v:T.v,h:document.hidden,w:innerWidth})");await nap(6000);const b=await js("({a:T.a,v:T.v,l:T.last})");
   ok("micro actif par-dessus une autre appli",b.a-a.a>60,`${b.a-a.a} paquets en 6 s`);
   ok("écran suivi",b.v-a.v>=4,`${b.v-a.v} images en 6 s`);ok("page jamais masquée",!a.h,"largeur "+a.w);
   writeFileSync(`${out}/3-vu-par-clint.jpg`,Buffer.from(b.l,"base64"));
-  sh("input","swipe","500","1500","500","500");await nap(3000);ok("changement d'écran reçu",(await js("T.last"))!==b.l);
-  await js("document.getElementById('orb').click()");await nap(1500);
+  await nap(1500);ok("image stable malgré l'animation",(await js("T.last"))===b.l);
+  sh("input","tap","921","1481");await nap(2000);
   ok("panneau ouvert",await js("innerWidth>=300&&document.documentElement.classList.contains('ouverte')"));shot("4-panneau");
+  sh("input","swipe","540","1400","540","700","400");await nap(1500);shot("5-deplace");
+  sh("am","start","-a","android.settings.SETTINGS");await nap(4000);ok("changement d'écran reçu",(await js("T.last"))!==b.l);
   sh("settings","put","system","accelerometer_rotation","0");sh("settings","put","system","user_rotation","1");await nap(4000);
   ok("suit la rotation",await js("new Promise(r=>{const i=new Image();i.onload=()=>r(i.width>i.height);i.src='data:image/jpeg;base64,'+T.last})"));
   sh("settings","put","system","user_rotation","0");await nap(3000);
   await js("document.getElementById('back').click()");await nap(3500);
-  ok("retour dans l'appli",!bubble()&&!await js("document.documentElement.classList.contains('bulle')"));shot("5-session");
+  ok("retour dans l'appli",!bubble()&&!await js("document.documentElement.classList.contains('bulle')"));shot("7-session");
   const n=await js("T.a");await nap(2000);ok("conversation intacte",await js("T.a")>n);
   await js("document.getElementById('stop').click()");await nap(2500);
   ok("tout s'arrête",!/ServiceRecord.*ClintService/.test(sh("dumpsys","activity","services",P))&&!bubble());
@@ -64,7 +66,7 @@ try{
   sh("input","keyevent","KEYCODE_HOME");await nap(3000);ok("bulle en discussion",!!bubble());
   const m=await js("T.a");await nap(3000);ok("micro en discussion",await js("T.a")-m>30);shot("6-discussion");
   // Captures réduites dans le journal, lisibles sans télécharger d'archive.
-  for(const n of ["1-accueil","2-bulle","4-panneau","6-discussion"]){
+  for(const n of ["1-accueil","2-bulle","4-panneau","5-deplace","7-session","6-discussion"]){
     const d=readFileSync(`${out}/${n}.png`).toString("base64");
     const j=await js(`new Promise(r=>{const i=new Image();i.onload=()=>{const c=document.createElement("canvas");c.width=400;c.height=400*i.height/i.width;c.getContext("2d").drawImage(i,0,0,c.width,c.height);r(c.toDataURL("image/jpeg",.6).split(",")[1])};i.src="data:image/png;base64,${d}"})`);
     console.log(`IMG ${n} ${j}`);

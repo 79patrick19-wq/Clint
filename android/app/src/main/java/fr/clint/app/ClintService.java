@@ -10,6 +10,9 @@ import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.drawable.Icon;
@@ -140,6 +143,14 @@ public class ClintService extends Service {
                 Bitmap bmp = Bitmap.createBitmap(full, ih, Bitmap.Config.ARGB_8888);
                 bmp.copyPixelsFromBuffer(b);
                 Bitmap cut = full == iw ? bmp : Bitmap.createBitmap(bmp, 0, 0, iw, ih);
+                // La bulle est animée : sans ce carré uni, Clint croirait que l'écran change sans arrêt.
+                Rect hide = Hub.get(this).bubbleArea();
+                if (hide != null) {
+                    float k = (float) iw / Hub.get(this).screenWidth();
+                    Paint gray = new Paint();
+                    gray.setColor(Color.GRAY);
+                    new Canvas(cut).drawRect(hide.left * k, hide.top * k, hide.right * k, hide.bottom * k, gray);
+                }
                 ByteArrayOutputStream o = new ByteArrayOutputStream(200_000);
                 cut.compress(Bitmap.CompressFormat.JPEG, 80, o);
                 if (cut != bmp) cut.recycle();
