@@ -296,6 +296,7 @@ final class Hub {
         private final int slop;
         private float downX, downY;
         private int startX, startY;
+        private boolean moved;
 
         Drag(Context c) {
             super(c);
@@ -308,7 +309,9 @@ final class Hub {
                 downY = e.getRawY();
                 startX = lp.x;
                 startY = lp.y;
-                return false;
+                moved = false;
+                // Bulle repliée : l'appui est géré ici. La page prenait un appui un peu long pour un appui prolongé et l'ignorait.
+                return lp.width == dp(PETITE);
             }
             return e.getActionMasked() == MotionEvent.ACTION_MOVE && Math.hypot(e.getRawX() - downX, e.getRawY() - downY) > slop;
         }
@@ -317,7 +320,9 @@ final class Hub {
 
         @SuppressLint("ClickableViewAccessibility")
         @Override public boolean onTouchEvent(MotionEvent e) {
-            if (e.getActionMasked() == MotionEvent.ACTION_MOVE && bubble == this) {
+            if (Math.hypot(e.getRawX() - downX, e.getRawY() - downY) > slop) moved = true;
+            if (e.getActionMasked() == MotionEvent.ACTION_UP && !moved && lp.width == dp(PETITE)) js("document.getElementById('orb').click()");
+            if (e.getActionMasked() == MotionEvent.ACTION_MOVE && moved && bubble == this) {
                 Rect r = wm.getMaximumWindowMetrics().getBounds();
                 lp.x = posX = Math.max(0, Math.min(r.width() - lp.width, startX + Math.round(e.getRawX() - downX)));
                 lp.y = posY = Math.max(0, Math.min(r.height() - lp.height, startY + Math.round(e.getRawY() - downY)));

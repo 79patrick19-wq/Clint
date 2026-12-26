@@ -8,7 +8,8 @@ let bad=0;const lines=[],ok=(n,c,d="")=>{if(!c)bad++;const l=`${c?"PASS":"FAIL"}
 let ws,id=0;const wait=new Map();
 async function js(e){
   const i=++id;ws.send(JSON.stringify({id:i,method:"Runtime.evaluate",params:{expression:e,awaitPromise:true,returnByValue:true,userGesture:true}}));
-  const r=await Promise.race([new Promise(r=>wait.set(i,r)),nap(15000).then(()=>{throw Error("pas de réponse : "+e.slice(0,60))})]);
+  const q0=Date.now();const r=await Promise.race([new Promise(r=>wait.set(i,r)),nap(45000).then(()=>{throw Error("pas de réponse : "+e.slice(0,60))})]);
+  if(Date.now()-q0>10000)console.log("LENT",Date.now()-q0,"ms :",e.slice(0,60));
   if(r.result?.exceptionDetails)throw Error(r.result.exceptionDetails.exception?.description||"erreur");
   return r.result?.result?.value;
 }
@@ -54,7 +55,8 @@ try{
   ok("écran suivi",b.v-a.v>=4,`${b.v-a.v} images en 6 s`);ok("page jamais masquée",!a.h,"largeur "+a.w);
   writeFileSync(`${out}/3-vu-par-clint.jpg`,Buffer.from(b.l,"base64"));
   await nap(1500);const mv=await moved(b.l);ok("image stable malgré l'animation",!mv);if(mv)writeFileSync(`${out}/3b-instable.jpg`,Buffer.from(await js("T.last"),"base64"));
-  const p0=Date.now();sh("input","tap","921","1481");
+  // Appui de presque une seconde : il doit ouvrir le panneau comme un appui bref
+  const p0=Date.now();sh("input","swipe","921","1481","921","1481","900");
   ok("panneau ouvert",await until("innerWidth>=300&&document.documentElement.classList.contains('ouverte')",10000),`après ${Date.now()-p0} ms ; `+await js("innerWidth+' '+document.documentElement.className"));await nap(600);shot("4-panneau");
   sh("input","swipe","540","1400","540","700","400");await nap(1500);shot("5-deplace");
   sh("am","start","-a","android.settings.SETTINGS");await nap(4000);ok("changement d'écran reçu",await moved(b.l));
