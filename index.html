@@ -143,7 +143,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   <p class="help">Gardée dans ce navigateur, envoyée uniquement à Google. À ne pas saisir sur un appareil partagé.</p></div>
   <div><label class="lab" for="every">Contrôle automatique, si l'image change</label>
   <select id="every"><option value="10">Toutes les 10 s</option><option value="20">Toutes les 20 s</option><option value="45">Toutes les 45 s</option><option value="0">Seulement quand je le demande</option></select></div>
-  <div><label class="lab" for="voice">Voix</label><select id="voice"><option>Fola</option><option>Kore</option><option>Puck</option><option>Charon</option><option>Aoede</option></select></div>
+  <div><label class="lab" for="voice">Voix</label><select id="voice"><option value="Charon">Homme, posé (Charon)</option><option value="Puck">Homme, enjoué (Puck)</option><option value="Fenrir">Homme, énergique (Fenrir)</option><option value="Kore">Femme (Kore)</option><option value="Aoede">Femme (Aoede)</option><option value="Fola">Femme (Fola)</option></select></div>
   <div><label class="lab" for="model">Modèle</label><input id="model" spellcheck="false">
   <p class="help">gemini-4-live est accessible avec l'offre gratuite. Ne le change que si Google le retire.</p></div>
   <button class="main">Enregistrer</button>
@@ -183,7 +183,9 @@ const DEFAULT_MODEL="gemini-4-live";
 const store={get(k,d){try{return localStorage.getItem("cp_"+k)??d}catch{return d}},set(k,v){try{localStorage.setItem("cp_"+k,v)}catch{}}};
 
 /* ---------- Réglages ---------- */
-for(const [id,d] of [["app","Excel"],["proc",""],["key",""],["every","20"],["voice","Fola"],["model",DEFAULT_MODEL]]){
+// Les premières versions enregistraient Fola d'office : on bascule une seule fois vers la nouvelle voix.
+if(!store.get("voiceV2","")){store.set("voiceV2","1");if(store.get("voice","")==="Fola")store.set("voice","Charon")}
+for(const [id,d] of [["app","Excel"],["proc",""],["key",""],["every","20"],["voice","Charon"],["model",DEFAULT_MODEL]]){
   $(id).value=store.get(id,d);
   $(id).addEventListener("change",()=>store.set(id,$(id).value.trim()));
 }
@@ -214,7 +216,7 @@ function fail(t){$("err").textContent=t;$("err").hidden=!t}
 function prompt(s){
   const talk=s.kind==="talk";
   const steps=$("proc").value.trim();
-  return `Tu t'appelles Clint. Tu es le copilote vocal d'un utilisateur de ${$("app").value} (Microsoft 365, interface en français). ${talk?"Dans cette session vous discutez seulement de vive voix : tu ne vois RIEN, ni écran ni caméra. S'il veut un contrôle visuel, dis-lui d'arrêter et de choisir la caméra ou le partage d'écran. Parlez de ce qu'il veut, pas seulement du travail.":"Tu vois son écran en direct, filmé ou partagé, à environ une image par seconde."}
+  return `Tu t'appelles Clint, un prénom d'homme : parle de toi au masculin. Tu es le copilote vocal d'un utilisateur de ${$("app").value} (Microsoft 365, interface en français). ${talk?"Dans cette session vous discutez seulement de vive voix : tu ne vois RIEN, ni écran ni caméra. S'il veut un contrôle visuel, dis-lui d'arrêter et de choisir la caméra ou le partage d'écran. Parlez de ce qu'il veut, pas seulement du travail.":"Tu vois son écran en direct, filmé ou partagé, à environ une image par seconde."}
 Réponds quand on t'appelle Clint, même si la transcription écrit Clinte, Klint ou Quint. Ne répète pas ton nom à chaque phrase.
 Parle toujours en français, d'une voix claire, naturelle et chaleureuse. Une à trois phrases courtes en général ; développe seulement s'il le demande. Quand tu contrôles une étape, donne la conclusion d'abord.
 
