@@ -20,7 +20,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: {gradle-version: '8.9'}
       - name: Clé de signature
-        env: {SECRET: '${{ secrets.CLINT_SIGNATURE }}'}
+        env: {SECRET: '${{ secrets.CLINT_SIGNATURE }}', PUBLIER: "${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[publier]') }}"}
         run: |
           pip install -q cryptography==51.0.1
           # Même phrase, même clé : vérifié à chaque fabrication avec une phrase d'essai.
@@ -32,6 +32,8 @@ jobs:
             echo "CLE_FICHIER=$RUNNER_TEMP/clint.p12" >> $GITHUB_ENV
           else
             echo "::warning::Pas de secret CLINT_SIGNATURE : clé temporaire."
+            # Jamais de publication avec une clé temporaire : la mise à jour suivante serait refusée.
+            if [ "$PUBLIER" = true ]; then exit 1; fi
           fi
       - run: |
           # Essai de la signature fixe, puis la vraie fabrication.
