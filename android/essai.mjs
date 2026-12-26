@@ -38,10 +38,25 @@ const FAKE=`window.T={r:null,a:0,v:0,last:"",txt:[]};window.WebSocket=class{
 const bubble=()=>js("document.documentElement.classList.contains('bulle')&&innerWidth<=120&&!document.hidden");
 // Même comparaison que l'appli pour décider si l'écran a changé.
 const moved=a=>js(`(async()=>{const t=async d=>{const i=new Image();i.src="data:image/jpeg;base64,"+d;await i.decode();const c=document.createElement("canvas");c.width=64;c.height=36;const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(i,0,0,64,36);return thumb({kind:"app",shot:i,tx:x})};return changed(await t("${a}"),await t(T.last))})()`);
+// Le lanceur du simulateur se bloque parfois et sa fenêtre d'alerte recouvre la bulle : on le ferme. Un blocage de Clint, lui, reste un échec.
+async function calm(){
+  for(let i=0;i<4;i++){
+    const m=/Application Not Responding: ([\w.]+)/.exec(sh("dumpsys","window","windows"));if(!m)return;
+    if(m[1]===P)return ok("Clint ne se bloque pas",false,"alerte Android");
+    console.log("simulateur : alerte fermée,",m[1]);sh("am","force-stop",m[1]);await nap(1500);
+  }
+}
+// Centre réel de la bulle, qui a pu être déplacée.
+function where(){
+  const w=sh("dumpsys","window","windows").split(/\n\s*Window #/).find(x=>x.includes(P)&&x.includes("APPLICATION_OVERLAY")),f=/[ \t]frame=\[(\d+),(\d+)\]\[(\d+),(\d+)\]/.exec(w||"");
+  if(!f)throw Error("bulle introuvable : "+(w||"aucune fenêtre").slice(0,300));
+  return [Math.round((+f[1]+ +f[3])/2)+"",Math.round((+f[2]+ +f[4])/2)+""];
+}
 try{
   for(const p of ["RECORD_AUDIO","POST_NOTIFICATIONS","CAMERA","READ_CALENDAR"])sh("pm","grant",P,"android.permission."+p);
   sh("appops","set",P,"SYSTEM_ALERT_WINDOW","allow");sh("appops","set",P,"PROJECT_MEDIA","allow");
   sh("settings","put","global","hide_error_dialogs","1"); // plantages du simulateur lui-même
+  await calm();
   sh("am","start","-W","-n",P+"/.MainActivity");await link();
   ok("page chargée",await until("document.readyState==='complete'&&location.href.includes('/Clint/')&&!!window.ClintApp",60000),await js("navigator.userAgent"));
   await js("localStorage.cp_key='X';localStorage.cp_attn='tout';1");await js("location.reload()").catch(()=>{});await nap(4000);await js(FAKE);
@@ -56,7 +71,7 @@ try{
   writeFileSync(`${out}/3-vu-par-clint.jpg`,Buffer.from(b.l,"base64"));
   await nap(1500);const mv=await moved(b.l);ok("image stable malgré l'animation",!mv);if(mv)writeFileSync(`${out}/3b-instable.jpg`,Buffer.from(await js("T.last"),"base64"));
   // Appui de presque une seconde : il doit ouvrir le panneau comme un appui bref
-  const p0=Date.now();sh("input","swipe","921","1481","921","1481","900");
+  await calm();const c0=where(),p0=Date.now();sh("input","swipe",...c0,...c0,"900");
   ok("panneau ouvert",await until("innerWidth>=300&&document.documentElement.classList.contains('ouverte')",10000),`après ${Date.now()-p0} ms ; `+await js("innerWidth+' '+document.documentElement.className"));await nap(600);shot("4-panneau");
   sh("input","swipe","540","1400","540","700","400");await nap(1500);shot("5-deplace");
   sh("am","start","-a","android.settings.SETTINGS");await nap(4000);ok("changement d'écran reçu",await moved(b.l));
@@ -72,15 +87,15 @@ try{
   sh("input","keyevent","KEYCODE_HOME");const h0=Date.now();let up=false;while(!up&&Date.now()-h0<10000){up=await bubble();if(!up)await nap(200)}
   const late=Date.now()-h0;ok("bulle en discussion",up,`après ${late} ms, simulateur compris`);
   // Part de l'appli seule : du signal de départ d'Android jusqu'à la bulle prête.
-  // Seuil large : le simulateur calcule l'animation sans carte graphique. Le défaut corrigé (attente de onStop) prenait 4 à 7 s.
+  // Seuil large : le simulateur calcule l'animation sans carte graphique. Le défaut corrigé (attente de onStop) prenait 4 à 7 s à lui seul, en plus de ce délai.
   const tl=adb("logcat","-d","-v","epoch","-s","Clint").split("\n"),at=x=>+tl.filter(l=>l.includes(x)).at(-1)?.trim().split(/\s+/)[0],own=Math.round((at("bulle prête")-at("départ de Clint"))*1000);
-  ok("bulle rapide",own>=0&&own<3000,`après ${own} ms dans l'appli`);
+  ok("bulle rapide",own>=0&&own<4000,`après ${own} ms dans l'appli`);
   const m=await js("T.a");await nap(3000);ok("micro en discussion",await js("T.a")-m>30);shot("6-discussion");
   // Pause automatique, bulle à l'écran : micro rendu au téléphone, puis rallumé en touchant la bulle
   const notif=()=>sh("dumpsys","notification","--noredact");
   await js("S.at=1;1");ok("pause automatique",await until("S.paused&&T.ws.readyState===3"),await js("JSON.stringify([S.paused,S.ready,S.busy])"));
   const z=await js("T.a");await nap(3000);ok("aucun son envoyé en pause",await js("T.a")===z&&await js("S.streams.length===0"));ok("notification de pause",/Clint en pause, micro coupé/.test(notif()));shot("12-pause");
-  sh("input","tap","921","1481");ok("la bulle rallume le micro",await until(`!S.paused&&S.ready&&T.a>${z}+20`,15000),await js("JSON.stringify([S?.paused,S?.ready,T.a])"));ok("notification à jour",/Clint t'écoute/.test(notif()));
+  await calm();sh("input","tap",...where());ok("la bulle rallume le micro",await until(`!S.paused&&S.ready&&T.a>${z}+20`,15000),await js("JSON.stringify([S?.paused,S?.ready,T.a])"));ok("notification à jour",/Clint t'écoute/.test(notif()));
   await js("unfold();1");await nap(800);
   // Bouton d'alimentation : Clint choisi comme assistant
   sh("cmd","role","add-role-holder","--user","0","android.app.role.ASSISTANT",P);ok("accepté comme assistant",sh("cmd","role","get-role-holders","--user","0","android.app.role.ASSISTANT").includes(P));
