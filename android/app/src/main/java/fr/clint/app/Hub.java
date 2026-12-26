@@ -1,0 +1,428 @@
+package fr.clint.app;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.Intent;
+import android.content.MutableContextWrapper;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.media.projection.MediaProjectionManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.util.Log;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.Toast;
+
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Garde l'unique page web de Clint et la déplace entre l'écran principal et la bulle flottante.
+ * La page reste ainsi toujours visible, donc ni le micro ni la conversation ne sont mis en pause.
+ */
+@SuppressLint("StaticFieldLeak")
+final class Hub {
+    static final int FOND = Color.rgb(8, 20, 27);
+    static final String TAG = "Clint";
+    private static final String HOST = "79patrick19-wq.github.io", PATH = "/Clint/";
+    private static final int P_SESSION = 1, P_CAMERA = 2, R_OVERLAY = 3, R_SCREEN = 4, R_FILE = 5;
+    private static final int PETITE = 112, LARGE = 320, HAUTE = 262;
+
+    private static Hub hub;
+
+    static Hub get(Context c) {
+        if (hub == null) hub = new Hub(c.getApplicationContext());
+        return hub;
+    }
+
+    private final Context app;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final MutableContextWrapper ctx;
+    private final WindowManager wm;
+    private WebView web;
+    private MainActivity act;
+    private volatile ClintService svc;
+    private Drag bubble;
+    private WindowManager.LayoutParams lp;
+    private int posX = -1, posY = -1;
+    private boolean active, askedOverlay, askedPerms;
+    private String kind;
+    private PermissionRequest camera;
+    private ValueCallback<Uri[]> files;
+
+    private Hub(Context app) {
+        this.app = app;
+        ctx = new MutableContextWrapper(app);
+        wm = (WindowManager) app.getSystemService(Context.WINDOW_SERVICE);
+    }
+
+    // ---------------------------------------------------------------- page web
+
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    private void createWeb() {
+        if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true);
+        web = new WebView(ctx);
+        web.setBackgroundColor(Color.TRANSPARENT);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setAllowFileAccess(false);
+        s.setUseWideViewPort(true);
+        s.setTextZoom(100);
+        web.addJavascriptInterface(new Bridge(), "ClintApp");
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                Uri u = r.getUrl();
+                if (ours(u)) return false;
+                // Waze, Amazon Music… : jamais chargés dans la page de Clint, qui a accès au téléphone.
+                if ("https".equals(u.getScheme())) openOutside(u);
+                return true;
+            }
+
+            @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+                if (!r.isForMainFrame()) return;
+                v.loadDataWithBaseURL(null, "<body style='background:#08141b;color:#f1f6f7;font:18px sans-serif;"
+                        + "padding:40vh 24px 0;text-align:center'>Pas de connexion.<br><br><a style='color:#ff8a66' href='"
+                        + home() + "'>Réessayer</a>", "text/html", "utf-8", null);
+            }
+
+            @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+                Log.w(TAG, "page arrêtée par le système");
+                detach();
+                v.destroy();
+                web = null;
+                stopSession();
+                if (act != null) attach(act);
+                return true;
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onPermissionRequest(PermissionRequest r) {
+                main.post(() -> allow(r));
+            }
+
+            @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+                if (files != null) files.onReceiveValue(null);
+                files = cb;
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                try {
+                    act.startActivityForResult(i, R_FILE);
+                } catch (ActivityNotFoundException | NullPointerException e) {
+                    files = null;
+                    return false;
+                }
+                return true;
+            }
+        });
+        web.loadUrl(home());
+    }
+
+    private static String home() { return "https://" + HOST + PATH + "?appli=1"; }
+
+    private static boolean ours(Uri u) {
+        return "https".equals(u.getScheme()) && HOST.equals(u.getHost()) && u.getPath() != null && u.getPath().startsWith(PATH);
+    }
+
+    private boolean has(String p) { return app.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED; }
+
+    private void allow(PermissionRequest r) {
+        if (!HOST.equals(r.getOrigin().getHost())) { r.deny(); return; }
+        List<String> ok = new ArrayList<>(), missing = new ArrayList<>();
+        for (String x : r.getResources()) {
+            String p = PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(x) ? Manifest.permission.RECORD_AUDIO
+                    : PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(x) ? Manifest.permission.CAMERA : null;
+            if (p == null) continue;
+            if (has(p)) ok.add(x); else missing.add(p);
+        }
+        if (!missing.isEmpty() && act != null && camera != r) {
+            camera = r;
+            act.requestPermissions(missing.toArray(new String[0]), P_CAMERA);
+            return;
+        }
+        camera = null;
+        if (ok.isEmpty() || !missing.isEmpty()) r.deny(); else r.grant(ok.toArray(new String[0]));
+    }
+
+    private void js(String code) { if (web != null) web.evaluateJavascript(code, null); }
+
+    private void openOutside(Uri u) {
+        try {
+            app.startActivity(new Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (ActivityNotFoundException e) {
+            toast("Aucune appli pour ouvrir ce lien.");
+        }
+    }
+
+    private void toast(String t) { Toast.makeText(app, t, Toast.LENGTH_LONG).show(); }
+
+    // ---------------------------------------------------------------- écran principal <-> bulle
+
+    private void detach() {
+        if (web != null && web.getParent() != null) ((ViewGroup) web.getParent()).removeView(web);
+        if (bubble != null) {
+            wm.removeView(bubble);
+            bubble = null;
+        }
+    }
+
+    void attach(MainActivity a) {
+        act = a;
+        boolean wasBubble = bubble != null;
+        ctx.setBaseContext(a);
+        if (web == null) createWeb();
+        if (web.getParent() != a.root) {
+            detach();
+            a.root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        }
+        if (wasBubble) js("clintBubble(false)");
+    }
+
+    void leaveActivity(MainActivity a) {
+        if (a == act && active && !a.isFinishing()) showBubble();
+    }
+
+    void forget(MainActivity a) {
+        if (a != act) return;
+        act = null;
+        if (web != null && web.getParent() == a.root) a.root.removeView(web);
+        ctx.setBaseContext(app);
+        if (active) showBubble();
+    }
+
+    private int dp(int v) { return Math.round(v * app.getResources().getDisplayMetrics().density); }
+
+    private void showBubble() {
+        if (bubble != null || web == null || !Settings.canDrawOverlays(app)) return;
+        detach();
+        ctx.setBaseContext(app);
+        int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED;
+        // Masquée dans la capture : son animation ferait croire à Clint que l'écran change sans arrêt.
+        if (!BuildConfig.DEBUG) flags |= WindowManager.LayoutParams.FLAG_SECURE;
+        lp = new WindowManager.LayoutParams(dp(PETITE), dp(PETITE), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, flags, PixelFormat.TRANSLUCENT);
+        lp.gravity = Gravity.TOP | Gravity.START;
+        Rect r = wm.getMaximumWindowMetrics().getBounds();
+        if (posX < 0) { posX = r.width() - dp(PETITE) - dp(4); posY = r.height() / 2; }
+        lp.x = posX;
+        lp.y = posY;
+        bubble = new Drag(app);
+        bubble.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        try {
+            wm.addView(bubble, lp);
+        } catch (RuntimeException e) {
+            Log.e(TAG, "bulle refusée", e);
+            bubble.removeView(web);
+            bubble = null;
+            return;
+        }
+        js("clintBubble(true)");
+    }
+
+    private void resize(boolean open) {
+        if (bubble == null) return;
+        Rect r = wm.getMaximumWindowMetrics().getBounds();
+        lp.width = dp(open ? LARGE : PETITE);
+        lp.height = dp(open ? HAUTE : PETITE);
+        lp.x = Math.max(0, Math.min(posX, r.width() - lp.width));
+        lp.y = Math.max(0, Math.min(posY, r.height() - lp.height - dp(48)));
+        wm.updateViewLayout(bubble, lp);
+    }
+
+    /** Laisse passer les appuis vers la page, mais déplace la fenêtre dès que le doigt glisse. */
+    private final class Drag extends FrameLayout {
+        private final int slop;
+        private float downX, downY;
+        private int startX, startY;
+
+        Drag(Context c) {
+            super(c);
+            slop = ViewConfiguration.get(c).getScaledTouchSlop();
+        }
+
+        @Override public boolean onInterceptTouchEvent(MotionEvent e) {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                downX = e.getRawX();
+                downY = e.getRawY();
+                startX = lp.x;
+                startY = lp.y;
+                return false;
+            }
+            return e.getActionMasked() == MotionEvent.ACTION_MOVE && Math.hypot(e.getRawX() - downX, e.getRawY() - downY) > slop;
+        }
+
+        @Override public void requestDisallowInterceptTouchEvent(boolean b) { /* la fenêtre reste toujours déplaçable */ }
+
+        @SuppressLint("ClickableViewAccessibility")
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            if (e.getActionMasked() == MotionEvent.ACTION_MOVE && bubble == this) {
+                Rect r = wm.getMaximumWindowMetrics().getBounds();
+                lp.x = posX = Math.max(0, Math.min(r.width() - lp.width, startX + Math.round(e.getRawX() - downX)));
+                lp.y = posY = Math.max(0, Math.min(r.height() - lp.height, startY + Math.round(e.getRawY() - downY)));
+                wm.updateViewLayout(this, lp);
+            }
+            return true;
+        }
+    }
+
+    // ---------------------------------------------------------------- démarrage d'une session
+
+    private void ready(boolean ok, String msg) {
+        String k = kind;
+        kind = null;
+        if (!ok) stopSession();
+        if (k != null) js("window.clintReady(" + JSONObject.quote(k) + "," + ok + "," + JSONObject.quote(msg == null ? "" : msg) + ")");
+    }
+
+    /** Enchaîne : micro et notifications, bulle, service, puis partage d'écran si besoin. */
+    private void next() {
+        if (act == null || kind == null) return;
+        List<String> need = new ArrayList<>();
+        if (!has(Manifest.permission.RECORD_AUDIO)) need.add(Manifest.permission.RECORD_AUDIO);
+        if (Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS)) need.add(Manifest.permission.POST_NOTIFICATIONS);
+        if (!need.isEmpty() && !askedPerms) {
+            askedPerms = true;
+            act.requestPermissions(need.toArray(new String[0]), P_SESSION);
+            return;
+        }
+        if (!has(Manifest.permission.RECORD_AUDIO)) {
+            askedPerms = false;
+            ready(false, "Clint a besoin du micro. Autorise-le, puis réessaie.");
+            return;
+        }
+        if (!Settings.canDrawOverlays(app)) {
+            if (!askedOverlay) {
+                askedOverlay = true;
+                new AlertDialog.Builder(act)
+                        .setTitle("Laisser Clint en bulle ?")
+                        .setMessage("Pour rester avec toi dans Excel et ailleurs, Clint doit pouvoir s'afficher par-dessus les autres applis.\n\nSur l'écran suivant, choisis Clint et active l'autorisation, puis reviens en arrière.")
+                        .setPositiveButton("Continuer", (d, w) -> act.startActivityForResult(
+                                new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + app.getPackageName())), R_OVERLAY))
+                        .setNegativeButton("Pas maintenant", (d, w) -> next())
+                        .setOnCancelListener(d -> next())
+                        .show();
+                return;
+            }
+            if ("app".equals(kind)) {
+                askedOverlay = false;
+                ready(false, "Sans l'autorisation d'affichage par-dessus les autres applis, Clint ne peut pas te suivre.");
+                return;
+            }
+        }
+        // Lancé avant la demande de partage : Android interdit de démarrer le micro une fois l'appli en arrière-plan.
+        app.startForegroundService(new Intent(app, ClintService.class));
+    }
+
+    void serviceReady(ClintService s) {
+        svc = s;
+        if (kind == null) { stopSession(); return; }
+        active = true;
+        if (web != null) web.setKeepScreenOn(true);
+        if ("app".equals(kind)) {
+            if (act == null) { ready(false, "Rouvre Clint, puis réessaie."); return; }
+            MediaProjectionManager m = (MediaProjectionManager) app.getSystemService(Context.MEDIA_PROJECTION_SERVICE);
+            act.startActivityForResult(m.createScreenCaptureIntent(), R_SCREEN);
+        } else ready(true, null);
+    }
+
+    void serviceFailed(String msg) { ready(false, msg); }
+
+    void screenLost() {
+        main.post(() -> { if (active) js("window.clintStop('Partage d\\'écran arrêté.')"); });
+    }
+
+    void stopFromNotification() { js("window.clintStop('')"); stopSession(); }
+
+    private void stopSession() {
+        active = false;
+        ClintService s = svc;
+        svc = null;
+        if (s != null) s.finish();
+        if (web != null) web.setKeepScreenOn(false);
+        if (bubble != null) detach();
+    }
+
+    void onPermissions(int code) {
+        if (code == P_SESSION) next();
+        if (code == P_CAMERA && camera != null) allow(camera);
+    }
+
+    void onResult(int code, int result, Intent data) {
+        if (code == R_OVERLAY) next();
+        if (code == R_FILE && files != null) {
+            Uri u = result == Activity.RESULT_OK && data != null ? data.getData() : null;
+            files.onReceiveValue(u == null ? null : new Uri[]{u});
+            files = null;
+        }
+        if (code == R_SCREEN) {
+            ClintService s = svc;
+            if (result != Activity.RESULT_OK || data == null || s == null) {
+                ready(false, "Partage d'écran annulé.");
+                return;
+            }
+            try {
+                s.startScreen(result, data);
+                ready(true, null);
+            } catch (RuntimeException e) {
+                Log.e(TAG, "partage impossible", e);
+                ready(false, "Partage d'écran impossible : " + e.getMessage());
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- appelé par la page
+
+    private final class Bridge {
+        @JavascriptInterface public void prepare(String k) {
+            main.post(() -> {
+                if (active) stopSession();
+                kind = "app".equals(k) ? "app" : "talk";
+                next();
+            });
+        }
+
+        @JavascriptInterface public void stop() { main.post(Hub.this::stopSession); }
+
+        @JavascriptInterface public void leave() { main.post(() -> { if (act != null) act.moveTaskToBack(true); }); }
+
+        @JavascriptInterface public void open() {
+            main.post(() -> app.startActivity(new Intent(app, MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)));
+        }
+
+        @JavascriptInterface public void size(boolean open) { main.post(() -> resize(open)); }
+
+        @JavascriptInterface public void toast(String t) { main.post(() -> Hub.this.toast(t)); }
+
+        @JavascriptInterface public String frame() {
+            ClintService s = svc;
+            return s == null ? "" : s.frame();
+        }
+    }
+}

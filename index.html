@@ -84,6 +84,21 @@ form.ask{display:flex;gap:10px}form.ask input{flex:1;min-width:0}form.ask .main{
 #fileChip span{flex:1;min-width:0;overflow-wrap:anywhere}
 #fileChip button{width:44px;height:44px;background:none;color:var(--sub)}
 #fileWarn{color:var(--bad);margin:0}
+.app #vid{display:none}.app .dock{margin:auto 0;background:none}
+.app #liveSlot{width:min(300px,76vw);height:min(300px,76vw)}
+#back{display:none}
+/* Bulle flottante de l'appli Android */
+html.bulle,html.bulle body{background:transparent;overflow:hidden}
+.bulle #live{background:none}.bulle .state,.bulle #cap,.bulle .bar,.bulle #act{display:none}
+.bulle #live .dock{padding:0;margin:0;height:100%;align-content:center;background:none}
+.bulle #live #liveSlot{width:100vmin;height:100vmin;margin:0}
+.bulle.ouverte #live .dock{background:var(--bg);border-radius:28px;padding:6px 14px 14px}
+.bulle.ouverte #live #liveSlot{width:104px;height:104px;margin:-6px 0 -8px}
+.bulle.ouverte #cap{display:flex;font-size:.98rem;height:4.05em;margin-bottom:10px}
+.bulle.ouverte .bar{display:flex;gap:8px}.bulle.ouverte #act:not([hidden]){display:flex}
+.bulle.ouverte #check{display:flex!important}.bulle.ouverte .talk #check{display:none!important}
+.bulle.ouverte .round{width:50px;height:50px}.bulle.ouverte .main{min-height:50px}
+.bulle.ouverte #openLog{display:none}.bulle.ouverte #back{display:grid}
 /* Feuilles */
 dialog{border:0;padding:0;color:inherit;background:var(--bg);width:100%;max-width:560px;max-height:86dvh;margin:auto auto 0;border-radius:28px 28px 0 0;box-shadow:0 -1px 0 var(--up2)}
 dialog[open]{animation:up .28s cubic-bezier(.2,.8,.2,1)}
@@ -140,6 +155,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
       <button class="round" id="mic" aria-pressed="false" aria-label="Couper le micro"><svg class="i" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/><path id="slash" d="M4 4l16 16" hidden/></svg></button>
       <button class="main" id="check">Vérifier</button>
       <button class="round" id="openLog" aria-label="Journal"><svg class="i" viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h8"/></svg></button>
+      <button class="round" id="back" aria-label="Ouvrir Clint"><svg class="i" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-8 8M10 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4"/></svg></button>
       <button class="round" id="stop" aria-label="Arrêter"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
   </div>
@@ -196,8 +212,9 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
+const APP=window.ClintApp||null; // présent seulement dans l'appli Android
 const ENDPOINT="wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=";
-const VERSION=12;
+const VERSION=13;
 const DEFAULT_MODEL="gemini-4-live";
 const store={get(k,d){try{return localStorage.getItem("cp_"+k)??d}catch{return d}},set(k,v){try{localStorage.setItem("cp_"+k,v)}catch{}}};
 
@@ -222,20 +239,21 @@ $("openApps").onclick=()=>$("apps").showModal();
 $("closeApps").onclick=()=>$("apps").close();
 for(const d of [$("cfg"),$("hist"),$("apps"),$("mem"),$("fdlg")])d.addEventListener("click",e=>{if(e.target===d)d.close()});
 $("err").onclick=()=>fail("");
-const canShare=!!navigator.mediaDevices?.getDisplayMedia && !/Android|iPhone|iPad/i.test(navigator.userAgent);
+const canShare=!!APP||!!navigator.mediaDevices?.getDisplayMedia && !/Android|iPhone|iPad/i.test(navigator.userAgent);
+if(APP)$("goScr").lastChild.textContent="Me suivre dans mes applis";
 $("goScr").hidden=!canShare;
-$("scrHelp").textContent=canShare?"Sur PC, le partage d'écran est bien plus lisible que la caméra.":"Pour un partage d'écran, ouvre cette page sur ton PC.";
+$("scrHelp").textContent=APP?"Clint devient une bulle et voit l'écran que tu partages.":canShare?"Sur PC, le partage d'écran est bien plus lisible que la caméra.":"Pour un partage d'écran, ouvre cette page sur ton PC.";
 
 /* ---------- État ---------- */
 let S=null; // session en cours
 let wake=null;
 const status=t=>$("status").textContent=t;
-function fail(t){$("err").textContent=t;$("err").hidden=!t}
+function fail(t){if(t&&APP&&document.documentElement.classList.contains("bulle"))APP.toast(t.split("\n")[0]);$("err").textContent=t;$("err").hidden=!t}
 
 function prompt(s){
   const talk=s.kind==="talk";
   const steps=$("proc").value.trim();
-  return `Tu t'appelles Clint, un prénom d'homme : parle de toi au masculin. Tu es le copilote vocal d'un utilisateur de ${$("app").value} (Microsoft 365, interface en français). ${talk?"Dans cette session vous discutez seulement de vive voix : tu ne vois RIEN, ni écran ni caméra"+(FILE?", mais tu as reçu le contenu d'un tableau, donné plus bas":"")+". S'il veut un contrôle visuel, dis-lui d'arrêter et de choisir la caméra ou le partage d'écran. Parlez de ce qu'il veut, pas seulement du travail.":"Tu vois son écran en direct, filmé ou partagé, à environ une image par seconde."}
+  return `Tu t'appelles Clint, un prénom d'homme : parle de toi au masculin. Tu es le copilote vocal d'un utilisateur de ${$("app").value} (Microsoft 365, interface en français). ${talk?"Dans cette session vous discutez seulement de vive voix : tu ne vois RIEN, ni écran ni caméra"+(FILE?", mais tu as reçu le contenu d'un tableau, donné plus bas":"")+". S'il veut un contrôle visuel, dis-lui d'arrêter et de choisir la caméra ou le partage d'écran. Parlez de ce qu'il veut, pas seulement du travail.":""+(s.kind==="app"?"Tu l'accompagnes sur son téléphone : tu vois en direct l'écran qu'il partage, environ une image par seconde, pendant qu'il passe d'une appli à l'autre. Tu es une petite bulle posée par-dessus : si tu vois un rond noir ou coloré, c'est toi, n'en parle pas. Suis ses modifications au fur et à mesure. Si une notification ou une conversation privée apparaît, ignore-la.":"Tu vois son écran en direct, filmé ou partagé, à environ une image par seconde.")+""}
 Réponds quand on t'appelle Clint, même si la transcription écrit Clinte, Klint ou Quint. Ne répète pas ton nom à chaque phrase.
 Parle toujours en français, d'une voix claire, naturelle et chaleureuse. Une à trois phrases courtes en général ; développe seulement s'il le demande. Quand tu contrôles une étape, donne la conclusion d'abord.
 
@@ -592,7 +610,7 @@ function receive(s,m){
   if(m.setupComplete){
     s.ready=true;
     if(!s.greeted){s.greeted=true;s.busy=true;s.busyAt=Date.now();
-      frame(s);send(s,{realtimeInput:{text:s.kind==="talk"&&FILE?"Dis en une phrase que tu as bien reçu mon tableau et de quoi il parle, puis demande-moi ce que je veux vérifier.":s.kind==="talk"?"Salue-moi comme un collègue qui me retrouve, en une phrase. Si vous avez déjà discuté, reprends le fil naturellement ; sinon dis que tu es Clint et engage la conversation.":"Dis « Salut, c'est Clint » avec une petite touche d'humour, puis dis en une phrase ce que tu vois à l'écran et quelle est la première étape."}})}
+      frame(s);send(s,{realtimeInput:{text:s.kind==="app"?"Dis en une phrase que tu es là et que je peux aller dans mon appli, tu me suis. Ne décris pas encore l'écran.":s.kind==="talk"&&FILE?"Dis en une phrase que tu as bien reçu mon tableau et de quoi il parle, puis demande-moi ce que je veux vérifier.":s.kind==="talk"?"Salue-moi comme un collègue qui me retrouve, en une phrase. Si vous avez déjà discuté, reprends le fil naturellement ; sinon dis que tu es Clint et engage la conversation.":"Dis « Salut, c'est Clint » avec une petite touche d'humour, puis dis en une phrase ce que tu vois à l'écran et quelle est la première étape."}})}
     return;
   }
   if(m.sessionResumptionUpdate?.resumable&&m.sessionResumptionUpdate.newHandle)s.handle=m.sessionResumptionUpdate.newHandle;
@@ -626,6 +644,11 @@ function closed(s,e){
 
 /* ---------- Image ---------- */
 function frame(s){
+  if(s.kind==="app"){
+    const d=APP.frame();if(!d)return false;
+    if(d!==s.raw){s.raw=d;const im=new Image();im.onload=()=>{s.shot=im};im.src="data:image/jpeg;base64,"+d}
+    return send(s,{realtimeInput:{video:{mimeType:"image/jpeg",data:d}}});
+  }
   const v=$("vid");if(s.kind==="talk"||!v.videoWidth)return false;
   const k=Math.min(1,1600/Math.max(v.videoWidth,v.videoHeight));
   s.cv.width=Math.round(v.videoWidth*k);s.cv.height=Math.round(v.videoHeight*k);
@@ -633,7 +656,7 @@ function frame(s){
   return send(s,{realtimeInput:{video:{mimeType:"image/jpeg",data:s.cv.toDataURL("image/jpeg",.8).split(",")[1]}}});
 }
 function thumb(s){
-  s.tx.drawImage($("vid"),0,0,64,36);
+  if(s.kind!=="app"||s.shot)s.tx.drawImage(s.shot||$("vid"),0,0,64,36);
   const d=s.tx.getImageData(0,0,64,36).data,o=new Uint8Array(2304);
   for(let i=0;i<2304;i++)o[i]=(d[4*i]*3+d[4*i+1]*6+d[4*i+2])/10;
   return o;
@@ -661,12 +684,25 @@ function tick(s){
 }
 
 /* ---------- Démarrage / arrêt ---------- */
+// Appli Android : les autorisations se demandent côté téléphone, qui rappelle ensuite clintReady.
+let prepared="";
+window.clintReady=(kind,okay,msg)=>{
+  $("goTalk").disabled=$("goScr").disabled=false;
+  if(!okay)return fail(msg||"Autorisation refusée.");
+  prepared=kind;start(kind);
+};
+window.clintStop=msg=>{if(S)end();if(msg)fail(msg)};
+window.clintBubble=on=>{const h=document.documentElement.classList;h.toggle("bulle",on);h.remove("ouverte");for(const d of document.querySelectorAll("dialog[open]"))if(on)d.close()};
+function unfold(){const o=document.documentElement.classList.toggle("ouverte");APP.size(o)}
 async function start(kind){
   fail("");
+  if(APP&&kind==="scr")kind="app";
   if(!$("key").value.trim()){$("need").hidden=false;$("cfg").showModal();$("key").focus();return}
   if(!$("ok").checked)return fail("Active l'interrupteur de confidentialité avant de commencer.");
   if(!navigator.mediaDevices)return fail("Caméra et micro indisponibles : la page doit être ouverte en https.");
   for(const id of ["app","proc","key","every","voice","model"])store.set(id,$(id).value.trim());
+  if(APP&&kind!=="cam"&&prepared!==kind){$("goTalk").disabled=$("goScr").disabled=true;APP.prepare(kind);return}
+  prepared="";
   $("goCam").disabled=$("goScr").disabled=$("goTalk").disabled=$("goFile").disabled=true;
   const cv=document.createElement("canvas"),t=document.createElement("canvas");t.width=64;t.height=36;
   const s={kind,hd:kind!=="talk",handle:null,ready:false,busy:false,busyAt:0,retry:0,srcs:new Set(),playAt:0,frameAt:0,last:Date.now(),voiceAt:0,mic:0,muted:false,ref:null,streams:[],cv,cx:cv.getContext("2d"),tx:t.getContext("2d",{willReadFrequently:true})};
@@ -674,7 +710,7 @@ async function start(kind){
   try{
     s.ac=new (window.AudioContext||window.webkitAudioContext)();s.ac.resume();
     s.an=s.ac.createAnalyser();s.an.fftSize=1024;s.an.connect(s.ac.destination);
-    const v=kind==="talk"?null:kind==="scr"
+    const v=kind==="talk"||kind==="app"?null:kind==="scr"
       ?await navigator.mediaDevices.getDisplayMedia({video:{frameRate:5},audio:false})
       :await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}}});
     if(v)s.streams.push(v);
@@ -699,9 +735,10 @@ async function start(kind){
     return fail(e.name==="NotAllowedError"?"Accès refusé. Autorise le micro, et la caméra ou l'écran si tu t'en sers, pour cette page, puis réessaie.":"Démarrage impossible : "+e.message);
   }
   $("cap").firstChild.textContent="";$("liveSlot").append($("orb"));$("orb").tabIndex=0;
-  $("live").classList.toggle("talk",kind==="talk");$("orb").setAttribute("aria-label",kind==="talk"?"Clint":"Vérifier mon étape");
+  $("live").classList.toggle("talk",kind==="talk");$("live").classList.toggle("app",kind==="app");$("orb").setAttribute("aria-label",kind==="talk"?"Clint":"Vérifier mon étape");
   $("setup").hidden=true;$("live").hidden=false;status("Connexion…");
   lockScreen();connect(s);
+  if(kind==="app")APP.leave();
   // Sans appui préalable, le navigateur peut garder le son bloqué jusqu'au premier contact.
   setTimeout(()=>{
     if(S!==s||s.ac.state==="running")return;
@@ -714,6 +751,7 @@ document.addEventListener("visibilitychange",()=>{if(S&&!document.hidden){S.ac?.
 function micUI(off){$("mic").setAttribute("aria-pressed",off);$("mic").setAttribute("aria-label",off?"Réactiver le micro":"Couper le micro");$("slash").toggleAttribute("hidden",!off)}
 function end(){
   noOffer();
+  APP?.stop();
   const s=S;S=null;
   if(s){keepLast();hush(s);s.streams.forEach(x=>x.getTracks().forEach(t=>t.stop()));try{s.ws?.close()}catch{}s.ac?.close()}
   wake?.release?.();wake=null;$("vid").srcObject=null;
@@ -740,7 +778,9 @@ $("voice").addEventListener("change",showVer);showVer();
 boot();
 $("stop").onclick=end;
 $("check").onclick=()=>verify(false);
-$("orb").onclick=()=>{if(!S||S.kind==="talk")return;navigator.vibrate?.(15);verify(false)};
+$("back").onclick=()=>APP?.open();
+$("orb").onclick=()=>{if(APP&&document.documentElement.classList.contains("bulle"))return unfold();
+  if(!S||S.kind==="talk")return;navigator.vibrate?.(15);verify(false)};
 $("mic").onclick=()=>{
   if(!S)return;S.muted=!S.muted;
   if(S.muted)send(S,{realtimeInput:{audioStreamEnd:true}});

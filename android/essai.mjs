@@ -1,0 +1,68 @@
+// Essai de bout en bout sur un Android simulé : la vraie page, le vrai micro et la vraie capture ; seul Google est remplacé.
+import {execFileSync as x} from "node:child_process";
+import {writeFileSync,mkdirSync} from "node:fs";
+const P="fr.clint.app",out="resultats";mkdirSync(out,{recursive:true});
+const adb=(...a)=>x("adb",a,{encoding:"utf8",maxBuffer:5e7}),sh=(...a)=>adb("shell",...a),nap=t=>new Promise(r=>setTimeout(r,t));
+const shot=n=>writeFileSync(`${out}/${n}.png`,x("adb",["exec-out","screencap","-p"],{maxBuffer:5e7}));
+let bad=0;const lines=[],ok=(n,c,d="")=>{if(!c)bad++;const l=`${c?"PASS":"FAIL"} ${n} ${d}`;lines.push(l);console.log(l)};
+let ws,id=0;const wait=new Map();
+async function js(e){
+  const i=++id;ws.send(JSON.stringify({id:i,method:"Runtime.evaluate",params:{expression:e,awaitPromise:true,returnByValue:true,userGesture:true}}));
+  const r=await Promise.race([new Promise(r=>wait.set(i,r)),nap(15000).then(()=>{throw Error("pas de réponse : "+e.slice(0,60))})]);
+  if(r.result?.exceptionDetails)throw Error(r.result.exceptionDetails.exception?.description||"erreur");
+  return r.result?.result?.value;
+}
+async function link(){
+  for(let n=0;n<40;n++){
+    try{
+      const pid=sh("pidof",P).trim();adb("forward","tcp:9333",`localabstract:webview_devtools_remote_${pid}`);
+      const t=(await (await fetch("http://127.0.0.1:9333/json")).json()).find(t=>t.url.includes("/Clint/"));
+      if(t){
+        ws=new WebSocket(t.webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j});
+        ws.onmessage=m=>{const d=JSON.parse(m.data);wait.get(d.id)?.(d);wait.delete(d.id)};return;
+      }
+    }catch{}
+    await nap(1500);
+  }
+  throw Error("page introuvable");
+}
+const until=async(e,t=20000)=>{for(const f=Date.now()+t;Date.now()<f;await nap(500))if(await js(e))return true;return false};
+const FAKE=`window.T={a:0,v:0,last:"",txt:[]};window.WebSocket=class{
+ static OPEN=1;constructor(){this.readyState=1;setTimeout(()=>this.onopen?.({}),50)}
+ send(m){const j=JSON.parse(m),r=j.realtimeInput||{};if(j.setup)this.say({setupComplete:{}});if(r.audio)T.a++;if(r.video){T.v++;T.last=r.video.data}
+  if(r.text){T.txt.push(r.text);this.say({serverContent:{outputTranscription:{text:"Je te suis."},turnComplete:true}})}}
+ say(o){setTimeout(()=>this.onmessage?.({data:JSON.stringify(o)}),50)}close(){this.readyState=3}addEventListener(k,f){this["on"+k]=f}};1`;
+const bubble=()=>sh("dumpsys","window","windows").split("Window #").find(w=>w.includes(P)&&/ty=APPLICATION_OVERLAY/.test(w));
+try{
+  for(const p of ["RECORD_AUDIO","POST_NOTIFICATIONS","CAMERA"])sh("pm","grant",P,"android.permission."+p);
+  sh("appops","set",P,"SYSTEM_ALERT_WINDOW","allow");sh("appops","set",P,"PROJECT_MEDIA","allow");
+  sh("am","start","-W","-n",P+"/.MainActivity");await link();
+  ok("page chargée",await until("document.readyState==='complete'&&!!window.ClintApp"),await js("navigator.userAgent"));
+  await js("localStorage.cp_key='X';1");await js("location.reload()").catch(()=>{});await nap(4000);await js(FAKE);
+  ok("bouton Me suivre",/Me suivre/.test(await js("document.getElementById('goScr').innerText")));shot("1-accueil");
+  await js("document.getElementById('ok').checked=true;document.getElementById('goScr').click()");
+  ok("session démarrée",await until("T.v>0"),await js("document.getElementById('err')?.innerText||''"));await nap(3000);
+  ok("bulle affichée",!!bubble());
+  sh("am","start","-a","android.settings.SETTINGS");await nap(4000);shot("2-bulle");
+  const a=await js("({a:T.a,v:T.v,h:document.hidden,w:innerWidth})");await nap(6000);const b=await js("({a:T.a,v:T.v,l:T.last})");
+  ok("micro actif par-dessus une autre appli",b.a-a.a>60,`${b.a-a.a} paquets en 6 s`);
+  ok("écran suivi",b.v-a.v>=4,`${b.v-a.v} images en 6 s`);ok("page jamais masquée",!a.h,"largeur "+a.w);
+  writeFileSync(`${out}/3-vu-par-clint.jpg`,Buffer.from(b.l,"base64"));
+  sh("input","swipe","500","1500","500","500");await nap(3000);ok("changement d'écran reçu",(await js("T.last"))!==b.l);
+  await js("document.getElementById('orb').click()");await nap(1500);
+  ok("panneau ouvert",await js("innerWidth>=300&&document.documentElement.classList.contains('ouverte')"));shot("4-panneau");
+  sh("settings","put","system","accelerometer_rotation","0");sh("settings","put","system","user_rotation","1");await nap(4000);
+  ok("suit la rotation",await js("new Promise(r=>{const i=new Image();i.onload=()=>r(i.width>i.height);i.src='data:image/jpeg;base64,'+T.last})"));
+  sh("settings","put","system","user_rotation","0");await nap(3000);
+  await js("document.getElementById('back').click()");await nap(3500);
+  ok("retour dans l'appli",!bubble()&&!await js("document.documentElement.classList.contains('bulle')"));shot("5-session");
+  const n=await js("T.a");await nap(2000);ok("conversation intacte",await js("T.a")>n);
+  await js("document.getElementById('stop').click()");await nap(2500);
+  ok("tout s'arrête",!/ServiceRecord.*ClintService/.test(sh("dumpsys","activity","services",P))&&!bubble());
+  await js("document.getElementById('goTalk').click()");ok("discussion seule",await until("document.getElementById('live').offsetParent!==null||getComputedStyle(document.getElementById('live')).display!=='none'"));await nap(1500);
+  sh("input","keyevent","KEYCODE_HOME");await nap(3000);ok("bulle en discussion",!!bubble());
+  const m=await js("T.a");await nap(3000);ok("micro en discussion",await js("T.a")-m>30);shot("6-discussion");
+}catch(e){ok("déroulé",false,e.stack);try{shot("erreur")}catch{}}
+const log=adb("logcat","-d");ok("aucun plantage",!/FATAL EXCEPTION[\s\S]{0,300}fr\.clint/.test(log));
+writeFileSync(`${out}/journal.txt`,lines.join("\n")+"\n\n"+log.split("\n").filter(l=>/ Clint |AndroidRuntime|fr\.clint/i.test(l)).slice(-250).join("\n"));
+process.exit(bad?1:0);
