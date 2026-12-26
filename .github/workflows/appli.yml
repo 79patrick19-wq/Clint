@@ -19,7 +19,25 @@ jobs:
         with: {distribution: temurin, java-version: 17}
       - uses: gradle/actions/setup-gradle@v4
         with: {gradle-version: '8.9'}
-      - run: gradle -p android assembleDebug assembleRelease --console=plain
+      - name: Clé de signature
+        env: {SECRET: '${{ secrets.CLINT_SIGNATURE }}'}
+        run: |
+          pip install -q cryptography==51.0.1
+          # Même phrase, même clé : vérifié à chaque fabrication avec une phrase d'essai.
+          a=$(PHRASE='phrase de controle sans valeur' python3 android/signature.py $RUNNER_TEMP/a.p12)
+          b=$(PHRASE='phrase de controle sans valeur' python3 android/signature.py $RUNNER_TEMP/b.p12)
+          [ "$a" = "$b" ]
+          if [ -n "$SECRET" ]; then
+            PHRASE="$SECRET" python3 android/signature.py $RUNNER_TEMP/clint.p12
+            echo "CLE_FICHIER=$RUNNER_TEMP/clint.p12" >> $GITHUB_ENV
+          else
+            echo "::warning::Pas de secret CLINT_SIGNATURE : clé temporaire."
+          fi
+      - run: |
+          # Essai de la signature fixe, puis la vraie fabrication.
+          CLE_FICHIER=${CLE_FICHIER:-$RUNNER_TEMP/a.p12} gradle -p android assembleRelease --console=plain
+          $ANDROID_HOME/build-tools/35.0.0/apksigner verify --print-certs android/app/build/outputs/apk/release/app-release.apk | tee /dev/stderr | grep -q CN=Clint
+          gradle -p android assembleDebug assembleRelease --console=plain
         env: {NUMERO: '${{ github.run_number }}'}
       - run: |
           mkdir apk

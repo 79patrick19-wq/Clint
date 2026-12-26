@@ -106,6 +106,7 @@ html.bulle,html.bulle body{background:transparent;overflow:hidden}
 #vErr{color:var(--bad);margin:0}#vBody{display:grid;gap:14px;min-width:0}#vBody textarea{min-height:0}
 .tab{overflow:auto;max-height:44dvh;border-radius:16px;background:var(--up)}.tab table{border-collapse:collapse;font-size:.9rem;width:100%}.tab th:first-child{min-width:84px}.tab th,.tab td{padding:10px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--up2);min-width:64px;max-width:240px;overflow-wrap:anywhere}.tab th{color:var(--sub);font-weight:500;position:sticky;top:0;background:var(--up)}
 .src{display:grid;gap:4px;margin-top:6px}.src a{color:var(--ink);min-height:32px;overflow-wrap:anywhere}.src iframe{border:0;width:100%;height:64px;background:#fff;border-radius:12px}
+.link{background:none;color:var(--sub);text-decoration:underline;min-height:44px}
 /* Feuilles */
 dialog{border:0;padding:0;color:inherit;background:var(--bg);width:100%;max-width:560px;max-height:86dvh;margin:auto auto 0;border-radius:28px 28px 0 0;box-shadow:0 -1px 0 var(--up2)}
 dialog[open]{animation:up .28s cubic-bezier(.2,.8,.2,1)}
@@ -148,6 +149,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
     <input id="file" type="file" accept=".xlsx,.xlsm,.csv" hidden>
     <button class="main alt" id="goCam"><svg class="i" viewBox="0 0 24 24"><rect x="2.5" y="6" width="13" height="12" rx="3.5"/><path d="m15.5 11 6-3.5v9l-6-3.5"/></svg>Filmer mon écran</button>
     <button class="main alt" id="goScr"><svg class="i" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="3"/><path d="M12 13.5v-6m-3 2.7 3-2.9 3 2.9M8 21h8"/></svg>Partager l'écran</button>
+    <button class="link" id="perm" hidden>Bulle invisible ? Ouvrir les autorisations</button>
     <p class="help" id="scrHelp" style="text-align:center;margin:0"></p>
     <p class="help" id="ver" style="text-align:center;margin:0"></p>
   </div>
@@ -205,8 +207,8 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   <h2 id="fT">Donner ce tableau à Clint ?</h2>
   <div><strong id="fName" style="overflow-wrap:anywhere"></strong><p class="help" id="fInfo"></p></div>
   <p id="fileWarn" role="alert" hidden></p>
-  <label class="consent"><input id="fOk" type="checkbox" role="switch"><span>Ce fichier est fictif ou anonymisé. Son contenu est envoyé à Google, qui peut l'utiliser en offre gratuite. L'original n'est jamais modifié : si tu valides une correction, elle va dans une copie.</span></label>
-  <div class="bar" style="max-width:none"><button class="main alt" id="fNo">Annuler</button><button class="main" id="fYes" disabled>Donner à Clint</button></div>
+  <p class="help" style="margin:0"><strong style="color:var(--ink)">Uniquement un fichier fictif ou anonymisé.</strong> Son contenu est envoyé à Google, qui peut l'utiliser en offre gratuite. L'original n'est jamais modifié : si tu valides une correction, elle va dans une copie.</p>
+  <div class="bar" style="max-width:none"><button class="main alt" id="fNo">Annuler</button><button class="main" id="fYes">C'est anonymisé, donner</button></div>
 </div></dialog>
 
 <dialog id="val" aria-labelledby="vT"><div class="sheet">
@@ -235,7 +237,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 const $=id=>document.getElementById(id);
 const APP=window.ClintApp||null; // présent seulement dans l'appli Android
 const ENDPOINT="wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=";
-const VERSION=22;
+const VERSION=23;
 const DEFAULT_MODEL="gemini-4-live";
 const store={get(k,d){try{return localStorage.getItem("cp_"+k)??d}catch{return d}},set(k,v){try{localStorage.setItem("cp_"+k,v)}catch{}}};
 
@@ -264,7 +266,8 @@ const canShare=!!APP||!!navigator.mediaDevices?.getDisplayMedia && !/Android|iPh
 if(APP){
   $("goScr").lastChild.textContent="Me suivre dans mes applis";
   $("goCam").lastChild.textContent="Filmer un autre écran";
-  $("goFile").before($("goScr"),$("scrHelp"));
+  $("goFile").before($("goScr"),$("scrHelp"),$("perm"));
+  $("perm").hidden=!APP.permissions;$("perm").onclick=()=>APP.permissions();
 }
 $("goScr").hidden=!canShare;
 $("scrHelp").textContent=APP?"Clint devient une bulle et voit l'écran que tu partages.":canShare?"Sur PC, le partage d'écran est bien plus lisible que la caméra.":"Pour un partage d'écran, ouvre cette page sur ton PC.";
@@ -446,17 +449,25 @@ let pend=null;
 function fileUI(){$("fileChip").hidden=!FILE;$("fileChip").firstElementChild.textContent=FILE?"Tableau : "+FILE.name:""}
 $("fileChip").lastElementChild.onclick=()=>{FILE=null;fileUI()};
 $("goFile").onclick=()=>{fail("");$("file").value="";$("file").click()};
-$("file").onchange=async()=>{
-  const f=$("file").files[0];if(!f)return;
+$("file").onchange=()=>{const f=$("file").files[0];if(f)takeFile(f)};
+// Fichier envoyé depuis Excel, OneDrive ou Fichiers avec « Partager > Clint ».
+window.clintFile=()=>{
+  if(!APP?.shared)return;
+  const r=JSON.parse(APP.shared()||"null");if(!r)return;
+  if(r.erreur)return fail(r.erreur);
+  takeFile(new File([Uint8Array.from(atob(r.data),c=>c.charCodeAt(0))],r.nom));
+};
+async function takeFile(f){
+  fail("");
   try{pend=await readFile(f)}catch(e){return fail(e.message||"Fichier illisible.")}
   if(!pend.cells)return fail("Ce tableau est vide.");
   $("fName").textContent=pend.name;
   $("fInfo").textContent=pend.sheets.length+" onglet(s) : "+pend.sheets.map(s=>s.name+(s.hidden?" (masqué)":"")).join(", ")+". "+pend.cells+" cellules, "+pend.formulas+" formules."+(pend.cut?" Trop long : Clint n'en recevra que le début.":"");
   const w=[pend.mails&&pend.mails+" adresse(s) mail",pend.tels&&pend.tels+" numéro(s) de téléphone"].filter(Boolean).join(" et ");
   $("fileWarn").hidden=!w;$("fileWarn").textContent=w?"Attention, j'ai repéré "+w+" dans ce fichier. Vérifie qu'ils sont fictifs.":"";
-  $("fOk").checked=false;$("fYes").disabled=true;$("fdlg").showModal();
-};
-$("fOk").onchange=()=>$("fYes").disabled=!$("fOk").checked;
+  if($("val").open)closeCard();
+  if(!$("fdlg").open)$("fdlg").showModal();
+}
 $("fNo").onclick=()=>$("fdlg").close();
 $("fdlg").addEventListener("close",()=>pend=null);
 $("fYes").onclick=()=>{
@@ -855,7 +866,7 @@ const DO={
   async actualites(s,a){const {liens,...r}=await news(a.theme,a.sujet);if(S===s)sources({sources:liens});return r},
   async chercher_lieu(s,a){const q=String(a.quoi||"").trim().slice(0,100),v=String(a.ville||"").trim().slice(0,80);if(!q||!v)throw Error("Il faut le type ou le nom du lieu, et la ville.");const r=await places(q,v);if(S===s)offer("maps",q+" "+v);return {...r,bouton:"Un bouton Google Maps est affiché : les horaires de Google sont dedans."}},
   proposer_carte(s,a){const q=String(a.recherche||"").trim().slice(0,200);if(!q)throw Error("Recherche vide.");offer("maps",q);return {resultat:"Bouton Google Maps affiché, l'utilisateur doit appuyer. Tu ne verras la page que s'il t'a lancé avec « Me suivre dans mes applis »."}},
-  demander_tableau(s){return propose(s,{titre:FILE?"Donner un autre tableau ?":"Quel tableau veux-tu me donner ?",info:"Choisis le fichier dans ton téléphone, Téléchargements ou OneDrive. Fichier fictif ou anonymisé uniquement.",bouton:"Choisir le fichier",pick:true})},
+  demander_tableau(s){return propose(s,{titre:FILE?"Donner un autre tableau ?":"Quel tableau veux-tu me donner ?",info:"Choisis le fichier ici."+(APP?.shared?" Plus rapide : depuis Excel ou tes fichiers, Partager puis Clint.":""),bouton:"Choisir le fichier",pick:true})},
   lire_tableau(){if(!FILE)throw Error("Aucun tableau reçu. Utilise demander_tableau.");return {nom:FILE.name,consignes:FILE_RULES(),contenu:FILE.text}},
   async meteo(s,a){return weather(String(a.ville||"").trim().slice(0,80))},
   calculer(s,a){return {resultat:calc(a.calcul)}},
@@ -1275,6 +1286,7 @@ async function boot(){
 const showVer=()=>$("ver").textContent="Voix : "+$("voice").selectedOptions[0].textContent+" · version "+VERSION;
 $("voice").addEventListener("change",showVer);showVer();
 boot();
+window.clintFile();
 $("stop").onclick=end;
 $("check").onclick=()=>verify(false);
 $("back").onclick=()=>APP?.open();

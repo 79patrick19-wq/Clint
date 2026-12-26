@@ -12,6 +12,8 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.provider.CalendarContract;
 import android.provider.MediaStore;
+import android.provider.OpenableColumns;
+import android.provider.Settings;
 import android.util.Base64;
 import android.util.Log;
 
@@ -19,7 +21,9 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 
 /** Passerelles vers le téléphone. Aucune n'envoie, n'efface ni ne modifie quoi que ce soit d'existant. */
@@ -64,6 +68,39 @@ final class Outils {
         start(c, new Intent(Intent.ACTION_VIEW).setDataAndType(u, mime)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION), "");
         return "";
+    }
+
+    /** Lit un fichier que l'utilisateur vient de partager. Rend {nom, data} ou {erreur}. */
+    static String read(Context c, Uri u) {
+        JSONObject o = new JSONObject();
+        try {
+            if (!ContentResolver.SCHEME_CONTENT.equals(u.getScheme())) return o.put("erreur", "Fichier refusé.").toString();
+            String name = "Tableau.xlsx";
+            try (Cursor q = c.getContentResolver().query(u, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                if (q != null && q.moveToFirst() && !q.isNull(0)) name = q.getString(0);
+            } catch (RuntimeException e) {
+                Log.w(Hub.TAG, "nom inconnu", e);
+            }
+            ByteArrayOutputStream b = new ByteArrayOutputStream();
+            try (InputStream s = c.getContentResolver().openInputStream(u)) {
+                if (s == null) throw new IOException("vide");
+                byte[] t = new byte[65536];
+                for (int n; (n = s.read(t)) > 0; ) {
+                    b.write(t, 0, n);
+                    if (b.size() > 10_000_000) return o.put("erreur", "Fichier trop gros : 10 Mo maximum.").toString();
+                }
+            }
+            return o.put("nom", name).put("data", Base64.encodeToString(b.toByteArray(), Base64.NO_WRAP)).toString();
+        } catch (IOException | JSONException | RuntimeException e) {
+            Log.w(Hub.TAG, "fichier partagé illisible", e);
+            return "{\"erreur\":\"Fichier illisible. Télécharge-le sur le téléphone, puis repartage-le.\"}";
+        }
+    }
+
+    /** Page d'autorisations Xiaomi si elle existe, sinon la fiche de l'appli. */
+    static void permissions(Context c) {
+        if (!start(c, new Intent("miui.intent.action.APP_PERM_EDITOR").putExtra("extra_pkgname", c.getPackageName()), "non").isEmpty())
+            start(c, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + c.getPackageName())), "");
     }
 
     static String mail(Context c, String uri) {

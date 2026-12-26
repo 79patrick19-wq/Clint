@@ -15,6 +15,13 @@ public class MainActivity extends Activity {
         root.setFitsSystemWindows(true);
         root.setBackgroundColor(Hub.FOND);
         setContentView(root);
+        // Pas de second envoi quand Android recrée l'écran ou le rouvre depuis les applis récentes.
+        if (b == null && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) Hub.get(this).receive(getIntent());
+    }
+
+    @Override protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        Hub.get(this).receive(i);
     }
 
     @Override protected void onStart() {

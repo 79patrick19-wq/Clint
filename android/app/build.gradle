@@ -10,8 +10,10 @@ android {
         versionName "1.${System.getenv('NUMERO') ?: '0'}"
     }
     buildFeatures { buildConfig true }
-    // Signée avec la clé temporaire de la machine de fabrication : aucune clé dans le dépôt.
-    buildTypes { release { signingConfig signingConfigs.debug; minifyEnabled false } }
+    // Clé recréée pendant la fabrication depuis le secret GitHub ; sans secret, clé temporaire de la machine. Aucune clé dans le dépôt.
+    def cle = System.getenv('CLE_FICHIER')
+    signingConfigs { if (cle) fixe { storeFile file(cle); storePassword 'local-seulement'; keyAlias 'clint'; keyPassword 'local-seulement' } }
+    buildTypes { release { signingConfig cle ? signingConfigs.fixe : signingConfigs.debug; minifyEnabled false } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     lint { checkReleaseBuilds false }
 }

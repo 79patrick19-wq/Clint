@@ -94,6 +94,13 @@ try{
   await tool("proposer_a_claude",{texte:"Bonjour"});await yes();await nap(800);ok("Claude absent expliqué",/pas été trouvée/.test(await js("document.getElementById('vErr').innerText")));await js("document.getElementById('vNo').click()");
   await tool("proposer_rendez_vous",{titre:"Chantier",debut:"2027-01-04T10:00"});await yes();await nap(3500);const ev=await js("document.getElementById('vErr').hidden?'ouvert':document.getElementById('vErr').innerText");ok("agenda : ouvert ou absence expliquée",/ouvert|Aucune appli/.test(ev),ev+" "+top());shot("10-agenda");await home();await js("CARD&&document.getElementById('vNo').click()");
   await tool("proposer_email",{objet:"Réunion & café",corps:"Bonjour,\nà demain"});await yes();await nap(3500);const em=await js("document.getElementById('vErr').hidden?'ouvert':document.getElementById('vErr').innerText");ok("mail : ouvert ou absence expliquée",/ouvert|Aucune messagerie/.test(em),em+" "+top());await home();
+  // Partager > Clint, avec le fichier que l'appli a elle-même enregistré plus haut
+  const id=(/_id=(\d+), _display_name=Essai/.exec(sh("content","query","--uri","content://media/external/downloads","--projection","_id:_display_name"))||[])[1];
+  const partage=async a=>{sh("am","start","-a","android.intent.action."+a,"-t","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",...(a==="SEND"?["--eu","android.intent.extra.STREAM"]:["-d"]),"content://media/external/downloads/"+id,"-n",P+"/.MainActivity");await nap(3500)};
+  await partage("SEND");ok("partage reçu en discussion",await js("document.getElementById('fdlg').open&&/^Essai/.test(document.getElementById('fName').innerText)&&!!S"),await js("document.getElementById('fName').innerText+document.getElementById('err').innerText"));shot("11-partage");
+  await js("document.getElementById('fYes').click()");await nap(800);ok("tableau donné sans couper",/Appelle lire_tableau/.test(await js("T.txt.at(-1)"))&&await js("!!S&&FILE.cells===4"));
+  await js("FILE=null");await partage("VIEW");ok("ouvrir avec Clint",await js("document.getElementById('fdlg').open"));await js("document.getElementById('fNo').click()");
+  ok("Clint proposé pour les tableaux",/fr\.clint/.test(sh("cmd","package","query-activities","--brief","-a","android.intent.action.SEND","-t","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")));
   await tool("demander_tableau",{});await yes();await nap(3500);ok("choix du fichier",/documentsui|picker/i.test(top()),top());sh("input","keyevent","KEYCODE_BACK");await nap(3000);
   ok("retour du choix, session gardée",await js("!!S&&!document.documentElement.classList.contains('bulle')"));
   ok("Clint toujours là",await until("T.ws.readyState===1&&!!window.S||T.a>0"));
@@ -104,6 +111,8 @@ try{
     console.log(`IMG ${n} ${j}`);
   }
   console.log("IMG 3-vu-par-clint "+readFileSync(`${out}/3-vu-par-clint.jpg`).toString("base64"));
+  // Partage alors que Clint est fermé
+  sh("am","force-stop",P);await nap(1000);await partage("SEND");await link();ok("partage reçu à froid",await until("window.APP!==0&&document.getElementById('fdlg')?.open",30000));
 }catch(e){ok("déroulé",false,e.stack);try{shot("erreur")}catch{}}
 const log=adb("logcat","-d");ok("aucun plantage",!/FATAL EXCEPTION[\s\S]{0,300}fr\.clint/.test(log));
 const journal=log.split("\n").filter(l=>/ Clint |AndroidRuntime|fr\.clint/i.test(l)).slice(-250);if(bad)console.log(journal.slice(-80).join("\n"));

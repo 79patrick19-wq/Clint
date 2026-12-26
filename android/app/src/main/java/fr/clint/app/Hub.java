@@ -415,6 +415,29 @@ final class Hub {
         }
     }
 
+    // ---------------------------------------------------------------- fichier partagé vers Clint
+
+    private String shared;
+
+    void receive(Intent i) {
+        if (i == null) return;
+        Uri u = Intent.ACTION_VIEW.equals(i.getAction()) ? i.getData()
+                : Intent.ACTION_SEND.equals(i.getAction()) ? (Uri) i.getParcelableExtra(Intent.EXTRA_STREAM) : null;
+        if (u == null) return;
+        new Thread(() -> {
+            String r = Outils.read(app, u);
+            synchronized (this) { shared = r; }
+            // Si la page n'est pas encore prête, elle viendra le chercher à son ouverture.
+            main.post(() -> js("window.clintFile&&window.clintFile()"));
+        }).start();
+    }
+
+    private synchronized String takeShared() {
+        String r = shared;
+        shared = null;
+        return r == null ? "" : r;
+    }
+
     // ---------------------------------------------------------------- appelé par la page
 
     private final class Bridge {
@@ -449,6 +472,10 @@ final class Hub {
         @JavascriptInterface public String event(String title, double from, double to, String place, String notes) {
             return Outils.event(app, title, (long) from, (long) to, place, notes);
         }
+
+        @JavascriptInterface public String shared() { return takeShared(); }
+
+        @JavascriptInterface public void permissions() { Outils.permissions(app); }
 
         @JavascriptInterface public String apps() { return Outils.apps(app); }
 
