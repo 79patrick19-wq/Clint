@@ -182,6 +182,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   <p class="help">Avec « Clint », tu peux enchaîner sans répéter son prénom pendant 15 secondes, ou toucher la sphère. Le micro reste ouvert : coupe-le pour une conversation privée.</p></div>
   <div><label class="lab" for="every">Contrôle automatique, si l'image change</label>
   <select id="every"><option value="10">Toutes les 10 s</option><option value="20">Toutes les 20 s</option><option value="45">Toutes les 45 s</option><option value="0">Seulement quand je le demande</option></select></div>
+  <div><label class="lab" for="vol">Volume de sa voix</label><select id="vol"><option value="1">Normal</option><option value="1.8">Fort</option><option value="3">Très fort, pour dehors ou en voiture</option></select></div>
   <div><label class="lab" for="voice">Voix</label><select id="voice"><option value="Puck">Homme, enjoué (Puck)</option><option value="Charon">Homme, posé (Charon)</option><option value="Fenrir">Homme, énergique (Fenrir)</option><option value="Kore">Femme (Kore)</option><option value="Aoede">Femme (Aoede)</option><option value="Fola">Femme (Fola)</option></select></div>
   <div><label class="lab" for="model">Modèle</label><input id="model" spellcheck="false">
   <p class="help">gemini-4-live est accessible avec l'offre gratuite. Ne le change que si Google le retire.</p></div>
@@ -234,14 +235,14 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 const $=id=>document.getElementById(id);
 const APP=window.ClintApp||null; // présent seulement dans l'appli Android
 const ENDPOINT="wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=";
-const VERSION=21;
+const VERSION=22;
 const DEFAULT_MODEL="gemini-4-live";
 const store={get(k,d){try{return localStorage.getItem("cp_"+k)??d}catch{return d}},set(k,v){try{localStorage.setItem("cp_"+k,v)}catch{}}};
 
 /* ---------- Réglages ---------- */
 // Remet une seule fois la voix Puck, choisie par l'utilisateur, sur les appareils réglés avant. Un choix fait ensuite est respecté.
 if(!store.get("voiceV3","")){store.set("voiceV3","1");store.set("voice","Puck")}
-for(const [id,d] of [["app","Excel"],["proc",""],["key",""],["every","20"],["attn","nom"],["voice","Puck"],["model",DEFAULT_MODEL]]){
+for(const [id,d] of [["app","Excel"],["proc",""],["key",""],["every","20"],["attn","nom"],["vol","1.8"],["voice","Puck"],["model",DEFAULT_MODEL]]){
   $(id).value=store.get(id,d);
   $(id).addEventListener("change",()=>store.set(id,$(id).value.trim()));
 }
@@ -1191,7 +1192,7 @@ async function start(kind){
   if(!$("key").value.trim()){$("need").hidden=false;$("cfg").showModal();$("key").focus();return}
   if(!$("ok").checked)return fail("Active l'interrupteur de confidentialité avant de commencer.");
   if(!navigator.mediaDevices)return fail("Caméra et micro indisponibles : la page doit être ouverte en https.");
-  for(const id of ["app","proc","key","every","attn","voice","model"])store.set(id,$(id).value.trim());
+  for(const id of ["app","proc","key","every","attn","vol","voice","model"])store.set(id,$(id).value.trim());
   if(APP&&kind!=="cam"&&prepared!==kind){$("goTalk").disabled=$("goScr").disabled=true;APP.prepare(kind);return}
   prepared="";
   $("goCam").disabled=$("goScr").disabled=$("goTalk").disabled=$("goFile").disabled=true;
@@ -1200,7 +1201,10 @@ async function start(kind){
   S=s;status("Autorisations…");
   try{
     s.ac=new (window.AudioContext||window.webkitAudioContext)();s.ac.resume();
-    s.an=s.ac.createAnalyser();s.an.fftSize=1024;s.an.connect(s.ac.destination);
+    s.an=s.ac.createAnalyser();s.an.fftSize=1024;// Amplifie la voix, puis un limiteur évite la saturation.
+    s.vol=s.ac.createGain();s.vol.gain.value=+$("vol").value||1;
+    const lim=s.ac.createDynamicsCompressor();lim.threshold.value=-8;lim.knee.value=6;lim.ratio.value=16;lim.attack.value=.003;lim.release.value=.15;
+    s.an.connect(s.vol).connect(lim).connect(s.ac.destination);
     const v=kind==="talk"||kind==="app"?null:kind==="scr"
       ?await navigator.mediaDevices.getDisplayMedia({video:{frameRate:5},audio:false})
       :await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}}});
