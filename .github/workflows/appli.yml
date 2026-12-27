@@ -61,6 +61,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: 22}
       - name: Attendre la page en ligne
+        if: github.ref_name == 'main'
         run: |
           for i in $(seq 40); do
             curl -s "https://79patrick19-wq.github.io/Clint/version.json?$RANDOM" | cmp -s - version.json && exit 0
@@ -71,6 +72,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
+        env: {PAGE_LOCALE: "${{ github.ref_name != 'main' && '1' || '' }}"}
         with:
           api-level: ${{ matrix.api }}
           target: google_apis

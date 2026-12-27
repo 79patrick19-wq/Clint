@@ -13,6 +13,16 @@ async function js(e){
   if(r.result?.exceptionDetails)throw Error(r.result.exceptionDetails.exception?.description||"erreur");
   return r.result?.result?.value;
 }
+// Sur une branche de travail, la page de la branche remplace celle qui est en ligne, le temps de l'essai.
+const LOCAL=!!process.env.PAGE_LOCALE;
+function serve(q){
+  const f=q.request.url.includes("version.json")?"version.json":"index.html";
+  ws.send(JSON.stringify({id:++id,method:"Fetch.fulfillRequest",params:{requestId:q.requestId,responseCode:200,responseHeaders:[{name:"Content-Type",value:f==="index.html"?"text/html; charset=utf-8":"application/json"}],body:readFileSync(f).toString("base64")}}));
+}
+async function local(){
+  const i=++id;ws.send(JSON.stringify({id:i,method:"Fetch.enable",params:{patterns:[{urlPattern:"*/Clint/?*",resourceType:"Document"},{urlPattern:"*/Clint/version.json*"}]}}));await new Promise(r=>wait.set(i,r));
+  await js("location.reload()").catch(()=>{});await nap(4000);
+}
 async function link(){
   let seen="";
   for(let n=0;n<40;n++){
@@ -21,7 +31,7 @@ async function link(){
       const all=await (await fetch("http://127.0.0.1:9333/json")).json();seen=all.map(t=>t.url.slice(0,80)).join(" ; ")||"aucune page";const t=all.find(t=>t.url.includes("/Clint/"));
       if(t){
         ws=new WebSocket(t.webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j});
-        ws.onmessage=m=>{const d=JSON.parse(m.data);wait.get(d.id)?.(d);wait.delete(d.id)};return;
+        ws.onmessage=m=>{const d=JSON.parse(m.data);if(d.method==="Fetch.requestPaused")return serve(d.params);wait.get(d.id)?.(d);wait.delete(d.id)};return;
       }
     }catch(e){seen=String(e.message).slice(0,200)}
     await nap(1500);
@@ -57,10 +67,15 @@ try{
   sh("appops","set",P,"SYSTEM_ALERT_WINDOW","allow");sh("appops","set",P,"PROJECT_MEDIA","allow");
   sh("settings","put","global","hide_error_dialogs","1"); // plantages du simulateur lui-même
   await calm();
-  sh("am","start","-W","-n",P+"/.MainActivity");await link();
+  sh("am","start","-W","-n",P+"/.MainActivity");await link();if(LOCAL)await local();
   ok("page chargée",await until("document.readyState==='complete'&&location.href.includes('/Clint/')&&!!window.ClintApp",60000),await js("navigator.userAgent"));
   await js("localStorage.cp_key='X';localStorage.cp_attn='tout';1");await js("location.reload()").catch(()=>{});await nap(4000);await js(FAKE);
   ok("bouton Me suivre",/Me suivre/.test(await js("document.getElementById('goScr').innerText")));shot("1-accueil");
+  ok("version essayée",await js("VERSION")===JSON.parse(readFileSync("version.json")).version,"version "+await js("VERSION"));
+  await js("document.querySelector('#proj .main').click();$('pNom').value='Terrasse';$('pEtape').value='Devis';$('pAction').value='Appeler';$('pForm').requestSubmit();1");
+  ok("projet sur l'accueil, Discuter visible",await js("/Terrasse[^]*Devis[^]*Appeler/.test($('proj').innerText)&&(r=>r.top>0&&r.bottom<=innerHeight)($('goTalk').getBoundingClientRect())"));await nap(800);shot("14-projet");
+  const ex=await js("memDownload('clint-memoire')"),fx=sh("ls","/sdcard/Download").split("\n").map(l=>l.trim()).filter(l=>l.startsWith("clint-memoire"));
+  ok("export enregistré en .json, sans clé",fx.length===1&&fx[0]===ex&&(t=>t.projets[0].nom==="Terrasse"&&!JSON.stringify(t).includes("cp_key"))(JSON.parse(sh("cat","/sdcard/Download/"+fx[0]))),fx.join());
   await js("document.getElementById('ok').checked=true;document.getElementById('goScr').click()");
   ok("session démarrée",await until("T.v>0"),await js("document.getElementById('err')?.innerText||''"));
   const b0=Date.now();let seen=false;while(!seen&&Date.now()-b0<12000){seen=await bubble();if(!seen)await nap(200)}ok("première bulle affichée",seen,`après ${Date.now()-b0} ms, simulateur compris`);await nap(1500);
@@ -139,6 +154,7 @@ try{
   ok("sans dossier : expliqué",/Mes tableaux/.test((await tool("ouvrir_tableau",{nom:"suivi chantiers"})).erreur));
   await js("ClintApp.docFolder();1");await nap(3000);const e1=await texte(/^Clint$/),e2=await texte(/^use this folder$/i),e3=await texte(/^allow$/i);await nap(2500);
   ok("dossier choisi",e1&&e2&&e3&&JSON.parse(await js("ClintApp.docState()")).dossier==="Clint",JSON.stringify([e1,e2,e3])+await js("ClintApp.docState()"));shot("13-dossier");
+  await home();await tool("modifier_projet",{etape:"Travaux"});ok("projet modifié depuis la bulle : attend l'accord",await js("projNow().etape==='Devis'&&!!CARD"));await js("ClintApp.open();1");await nap(3000);await js("document.getElementById('val').open||document.querySelector('#act a').click();1");await nap(1500);await yes();await nap(800);ok("projet modifié après accord",await js("projNow().etape==='Travaux'&&projNow().action==='Appeler'"));
   await home();const d1=await tool("ouvrir_tableau",{nom:"suivi chantier"});ok("ouvert par son nom, depuis la bulle",d1.ouvert&&d1.nom==="Suivi_chantiers 2026.xlsx"&&/3 erreurs/.test(d1.consignes),JSON.stringify(d1).slice(0,300));
   ok("sous-dossier",(await tool("ouvrir_tableau",{nom:"planning équipe"})).ouvert);ok("nom inconnu : rien d'ouvert",(await tool("ouvrir_tableau",{nom:"budget vacances"})).ouvert===false);
   await js("ClintApp.docResult(1);ClintApp.docOpen(9001,99);1");await nap(800);ok("rien hors de la liste",/inconnu/.test(await js("ClintApp.docResult(9001)")));await js("ClintApp.open();1");await nap(3000);
@@ -155,7 +171,7 @@ try{
   ok("retour du choix, session gardée",await js("!!S&&!document.documentElement.classList.contains('bulle')"),`après ${back} retours ; ${await js("[!!S,document.documentElement.className].join()")} ; ${top()}`);
   ok("Clint toujours là",await until("T.ws.readyState===1&&!!window.S||T.a>0"));
   // Captures réduites dans le journal, lisibles sans télécharger d'archive.
-  for(const n of ["1-accueil","2-bulle","4-panneau","5-deplace","7-session","6-discussion","12-pause","13-dossier","8-fiche-bulle","9-fiche"]){
+  for(const n of ["1-accueil","2-bulle","4-panneau","5-deplace","7-session","6-discussion","12-pause","13-dossier","14-projet","8-fiche-bulle","9-fiche"]){
     const d=readFileSync(`${out}/${n}.png`).toString("base64");
     const j=await js(`new Promise(r=>{const i=new Image();i.onload=()=>{const c=document.createElement("canvas");c.width=400;c.height=400*i.height/i.width;c.getContext("2d").drawImage(i,0,0,c.width,c.height);r(c.toDataURL("image/jpeg",.6).split(",")[1])};i.src="data:image/png;base64,${d}"})`);
     console.log(`IMG ${n} ${j}`);
