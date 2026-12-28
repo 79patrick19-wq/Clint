@@ -26,11 +26,12 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 .main.alt{background:var(--up2);color:var(--ink)}
 .round:active,.main:active{transform:scale(.95)}
 #err{position:fixed;z-index:5;left:16px;right:16px;top:calc(16px + env(safe-area-inset-top));max-width:520px;margin:auto;background:#47201a;color:#ffe4de;border-radius:18px;padding:14px 16px;white-space:pre-wrap;overflow-wrap:anywhere}
-/* Sphère */
+/* Orbe */
 #orb{background:none;padding:0;border-radius:50%;display:block;transition:transform .2s}
 #orb:active{transform:scale(.94)}
 #orb canvas{display:block;width:100%;height:100%}
-#orb.flat{background:radial-gradient(circle at 35% 30%,#c9fff0,#2bb3a3 35%,#0d4f7a 60%,transparent 66%)}
+.bulle #orb{background:radial-gradient(circle closest-side,#02070d 94%,transparent)}
+#liveSlot #orb{touch-action:none}.bulle #orb{touch-action:manipulation}
 /* Accueil */
 #setup{max-width:560px;margin:auto;min-height:100%;padding:calc(12px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:22px}
 .top{display:flex;justify-content:space-between;align-items:center}
@@ -198,10 +199,10 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   <label class="consent" id="calRow" hidden><input id="cal" type="checkbox" role="switch"><span><strong style="color:var(--ink)">Lire mon agenda Google.</strong> Quand tu l'interroges, les titres, horaires et lieux demandés sont envoyés à Google Gemini. Les agendas professionnels Microsoft ne sont pas lus.</span></label>
   <div><label class="lab" for="attn">Quand Clint répond</label>
   <select id="attn"><option value="nom">Quand je dis « Clint »</option><option value="tout">À tout ce qu'il entend</option></select>
-  <p class="help">Avec « Clint », tu peux enchaîner sans répéter son prénom dans les 8 secondes qui suivent sa réponse, ou toucher la sphère.</p></div>
+  <p class="help">Avec « Clint », tu peux enchaîner sans répéter son prénom dans les 30 secondes qui suivent sa réponse (8 secondes avec la caméra ou le partage d'écran), ou toucher l'orbe.</p></div>
   <div><label class="lab" for="idle">Pause automatique du micro</label>
   <select id="idle"><option value="1">Après 1 minute sans échange</option><option value="3">Après 3 minutes sans échange</option><option value="10">Après 10 minutes sans échange</option><option value="0">Jamais</option></select>
-  <p class="help">En pause, plus aucun son ne part chez Google et Clint n'entend plus son prénom : touche la sphère ou la bulle pour reprendre. Avant la pause, le micro envoie tout ce qu'il entend. Si Clint te suit dans tes applis, il continue de voir l'écran.</p></div>
+  <p class="help">En pause, plus aucun son ne part chez Google et Clint n'entend plus son prénom : touche l'orbe ou la bulle pour reprendre. Avant la pause, le micro envoie tout ce qu'il entend. Si Clint te suit dans tes applis, il continue de voir l'écran.</p></div>
   <div id="docs" hidden><span class="lab">Mes tableaux</span>
   <p class="help" id="dState" style="margin-top:0"></p>
   <button type="button" class="main alt" id="dDir">Choisir un dossier</button>
@@ -215,7 +216,8 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   <div><label class="lab" for="every">Contrôle automatique, si l'image change</label>
   <select id="every"><option value="10">Toutes les 10 s</option><option value="20">Toutes les 20 s</option><option value="45">Toutes les 45 s</option><option value="0">Seulement quand je le demande</option></select></div>
   <div><label class="lab" for="vol">Volume de sa voix</label><select id="vol"><option value="1">Normal</option><option value="1.8">Fort</option><option value="3">Très fort, pour dehors ou en voiture</option></select></div>
-  <div><label class="lab" for="voice">Voix</label><select id="voice"><option value="Puck">Homme, enjoué (Puck)</option><option value="Charon">Homme, posé (Charon)</option><option value="Fenrir">Homme, énergique (Fenrir)</option><option value="Kore">Femme (Kore)</option><option value="Aoede">Femme (Aoede)</option><option value="Fola">Femme (Fola)</option></select></div>
+  <div><label class="lab" for="voice">Voix</label><select id="voice"><option value="Puck">Homme, enjoué (Puck)</option><option value="Charon">Homme, posé (Charon)</option><option value="Fenrir">Homme, énergique (Fenrir)</option><option value="Orus">Homme, ferme (Orus)</option><option value="Alnilam">Homme, assuré (Alnilam)</option><option value="Algieba">Homme, velouté (Algieba)</option><option value="Algenib">Homme, rocailleux (Algenib)</option><option value="Enceladus">Homme, soufflé (Enceladus)</option><option value="Iapetus">Homme, clair (Iapetus)</option><option value="Umbriel">Homme, détendu (Umbriel)</option><option value="Achird">Homme, amical (Achird)</option><option value="Zubenelgenubi">Homme, décontracté (Zubenelgenubi)</option><option value="Sadaltager">Homme, érudit (Sadaltager)</option><option value="Kore">Femme (Kore)</option><option value="Aoede">Femme (Aoede)</option><option value="Fola">Femme (Fola)</option></select>
+  <button type="button" class="main alt" id="tryVoice" style="width:100%;min-height:50px;margin-top:10px">Écouter cette voix</button><p class="help" id="tryMsg" role="status">Elle change au prochain démarrage de la discussion.</p></div>
   <div><label class="lab" for="model">Modèle</label><input id="model" spellcheck="false">
   <p class="help">gemini-4-live est accessible avec l'offre gratuite. Ne le change que si Google le retire.</p></div>
   <button class="main">Enregistrer</button>
@@ -297,7 +299,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 const $=id=>document.getElementById(id);
 const APP=window.ClintApp||null; // présent seulement dans l'appli Android
 const ENDPOINT="wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=";
-const VERSION=29;
+const VERSION=30;
 const DEFAULT_MODEL="gemini-4-live";
 const store={get(k,d){try{return localStorage.getItem("cp_"+k)??d}catch{return d}},set(k,v){try{localStorage.setItem("cp_"+k,v)}catch{}}};
 
@@ -353,7 +355,7 @@ CARACTÈRE : tu as de l'humour, façon collègue de chantier pince-sans-rire : c
 - N'invente jamais une fausse erreur pour plaisanter. S'il te demande d'être sérieux, arrête l'humour jusqu'à la fin.
 
 CONVERSATION : tu es un collègue qui l'épaule, pas un répondeur.
-- Tutoie-le. Parle comme à l'oral, avec des contractions et des mots simples. Varie tes débuts de phrase et la longueur : parfois « Nickel, suivante » suffit.
+- Tutoie-le. Parle comme à l'oral, jamais comme si tu lisais un texte : débit vivant, intonation qui suit le sens, avec des contractions et des mots simples. Varie tes débuts de phrase et la longueur : parfois « Nickel, suivante » suffit.
 - Réponds d'abord à ce qu'il vient de dire, puis reviens à l'écran si c'est utile. S'il discute, discute ; ne ramène pas tout à l'étape en cours.
 - Tiens compte de ce qui a été dit avant dans la conversation, sans le faire répéter.
 - S'il te coupe, arrête-toi et suis sa nouvelle idée. S'il réfléchit à voix haute, laisse-le finir.
@@ -1373,53 +1375,61 @@ function play(s,data){
 }
 function hush(s){for(const x of s.srcs){try{x.stop()}catch{}}s.srcs.clear();s.playAt=0}
 
-/* ---------- Sphère animée (WebGL) ---------- */
+/* ---------- Orbe animé (canvas 2D) ---------- */
 const ORB={attend:"Connexion…",coupe:"Micro coupé",pause:"En pause, touche-moi",ecoute:"Je t'écoute",veille:"Dis « Clint » pour me parler",analyse:"J'analyse…",parle:"Je te réponds"};
-const PAL={ // trois couleurs mélangées, puis vitesse du fluide
-  repos:[[.04,.30,.45],[.17,.78,.68],[1,.55,.40],.5],
-  veille:[[.04,.22,.34],[.13,.52,.50],[.45,.70,.68],.35],
-  ecoute:[[.02,.33,.50],[.15,.82,.70],[.80,1,.92],.7],
-  analyse:[[.42,.14,.05],[1,.62,.18],[1,.92,.62],2.2],
-  parle:[[.78,.12,.34],[1,.42,.30],[1,.80,.55],1.2],
-  pause:[[.10,.15,.19],[.18,.28,.34],[.34,.46,.52],.12],
-  coupe:[[.13,.19,.23],[.24,.32,.37],[.38,.47,.52],.2],
-  attend:[[.08,.18,.25],[.25,.42,.50],[.60,.74,.80],1.4]};
-const FRAG=`precision highp float;uniform vec2 r;uniform float t,l;uniform vec3 a,b,c;
-float e(float x){x=mod(x,289.);return mod((34.*x+1.)*x,289.);}
-float h(vec2 p){return fract(e(e(p.x)+p.y)/41.);}
-float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
-float f(vec2 p){float v=0.,w=.5;for(int i=0;i<2;i++){v+=w*n(p);p=p*1.9+7.1;w*=.42;}return v;}
-void main(){vec2 u=(2.*gl_FragCoord.xy-r)/r.y;float d=length(u);vec2 q=u/max(d,.001);
- float R=.56+.07*l+(n(q*1.1+t*.7+9.)-.5)*(.03+.10*l);
- float s=clamp(d/R,0.,1.),z=sqrt(1.-s*s);
- vec2 p=u/(.7+z*.5);
- vec2 w=vec2(f(p*1.1+t*.35),f(p*1.1-t*.28+5.2));
- float k=f(p*.9+w*(1.7+.5*l)+t*.15)*1.25;
- vec3 col=mix(a,b,smoothstep(.18,.66,k));col=mix(col,c,smoothstep(.45,1.,k+w.x*.35-.12+.10*l));
- col*=.55+.6*z;col+=b*pow(s,5.)*.55;
- col+=vec3(1.)*pow(max(dot(normalize(vec3(u/R,z)),normalize(vec3(-.45,.6,.66))),0.),18.)*.26;
- float m=1.-smoothstep(R-.012,R+.006,d);
- float g=exp(-max(d-R,0.)*(9.-4.*l))*(.32+.4*l)*(1.-smoothstep(.72,.98,d));
- vec3 o=mix(b*g,min(col,1.),m);gl_FragColor=vec4(o,max(m,g));}`;
+const PAL={ // couleur, puis vitesse, agitation, éclat et rotation de l'orbe
+  repos:[[25,115,255],.45,.7,.85,.05],
+  veille:[[25,95,225],.35,.55,.7,.04],
+  ecoute:[[25,140,255],.8,.9,1.05,.1],
+  analyse:[[95,105,255],2,1.3,1.1,.95],
+  parle:[[15,170,255],1.2,1.05,1.2,.16],
+  pause:[[70,95,120],.12,.4,.6,.01],
+  coupe:[[105,125,145],.2,.45,.6,.02],
+  attend:[[45,105,190],1.4,.8,.75,.5]};
 const calm=matchMedia("(prefers-reduced-motion: reduce)");
 (function orb(){
-  const el=$("orb"),cv=el.firstElementChild,gl=cv.getContext("webgl",{alpha:true,premultipliedAlpha:true});
-  let U=null;
-  function init(){
-    const pr=gl.createProgram();
-    for(const [k,src] of [[gl.VERTEX_SHADER,"attribute vec2 p;void main(){gl_Position=vec4(p,0,1);}"],[gl.FRAGMENT_SHADER,FRAG]]){const x=gl.createShader(k);gl.shaderSource(x,src);gl.compileShader(x);gl.attachShader(pr,x)}
-    gl.linkProgram(pr);
-    if(!gl.getProgramParameter(pr,gl.LINK_STATUS))return null;
-    gl.useProgram(pr);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
-    const at=gl.getAttribLocation(pr,"p");gl.enableVertexAttribArray(at);gl.vertexAttribPointer(at,2,gl.FLOAT,false,0,0);
-    const o={};for(const k of ["r","t","l","a","b","c"])o[k]=gl.getUniformLocation(pr,k);return o;
+  const el=$("orb"),cv=el.firstElementChild,g=cv.getContext("2d"),halo=document.createElement("canvas"),h=halo.getContext("2d");
+  const cur=[...PAL.repos[0]],p=PAL.repos.slice(1),wave=new Float32Array(1024),TAU=Math.PI*2,R0=.62;
+  let time=8,rot=0,spin=0,prev=0,lv=0,px=0,R=0,waves=[],A=1,det=1;
+  const f={x:9,y:9,k:0,to:0,down:false,a:0,path:0}; // le doigt ou la souris
+  const small=()=>document.documentElement.classList.contains("bulle");
+  // Point polaire (rayon 1 = anneau), déplacé par les ondes et par le doigt.
+  function pt(r,a,first){
+    const c=Math.cos(a),n=Math.sin(a);
+    for(const o of waves){const d=(r-o)/.13;r+=Math.exp(-d*d)*.09}
+    let x=c*r,y=n*r;
+    if(f.k>.01){const dx=x-f.x,dy=y-f.y,k=Math.exp(-(dx*dx+dy*dy)/.075)*f.k;x+=dx*k;y+=dy*k}
+    x=px/2+x*R;y=px/2+y*R;first?g.moveTo(x,y):g.lineTo(x,y);
   }
-  if(gl)U=init();
-  el.classList.toggle("flat",!U);
-  cv.addEventListener("webglcontextlost",e=>{e.preventDefault();U=null;el.classList.add("flat")});
-  cv.addEventListener("webglcontextrestored",()=>{U=init();el.classList.toggle("flat",!U)});
-  const cur=PAL.repos.slice(0,3).map(x=>x.slice()),wave=new Float32Array(1024);let speed=.5,time=3,prev=0,lv=0;
+  function ink(alpha,white,w){
+    g.strokeStyle="rgba("+cur.map(v=>Math.round(v+(255-v)*white)).join()+","+Math.min(1,alpha*p[2])+")";
+    g.lineWidth=w*Math.max(1,px/420);g.stroke();
+  }
+  const soft=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
+  function ring(){
+    const N=det>.7?20:11,M=det>.7?170:100,am=A*(1+lv*.7);
+    for(let k=0;k<N;k++){const u=k/(N-1)-.5;g.beginPath();
+      for(let i=0;i<=M;i++){const a=i/M*TAU,b=a-rot;
+        const env=Math.pow(.5+.5*Math.cos(b-3.35),5)+.9*Math.pow(.5+.5*Math.cos(b-.95),9)+.04+lv*.22;
+        const w=Math.sin(b*5+time*.7+u*5)*.5+Math.sin(b*9-time*.9+u*8)*.32+Math.sin(b*3+time*.4)*.3;
+        pt(1+env*am*(u*.075+w*.034*(1+u)),a,!i)}
+      ink(k?.17*20/N:.6,k%7===0?.2:0,k?.9:1.3)}
+  }
+  // Un voile : nappe de fils entre le bord du disque et le S central, puis les arêtes de ses plis.
+  function veil(base,ph,size){
+    const N=det>.7?36:16,M=det>.7?72:44,am=A*(1+lv*1.6);
+    const at=(u,q,e,first)=>{
+      const w=size*Math.pow(soft(q*1.15),1.3)*(1-.45*soft((q-.86)/.14));
+      const y=Math.sin(q*9+time*.6+ph+u*2.6)*.055+Math.sin(q*17-time*.8+ph*2+u*4.2)*.032+Math.sin(u*9+q*5+time*.5+ph)*.035;
+      pt(R0*(1-w*u)+y*am*w*2.1*(.25+u*.75),base+q*3.45+rot*.6+Math.sin(u*5+q*4+time*.45+ph)*.13*am*w*1.6+e,first)};
+    for(let k=0;k<N;k++){const u=k/(N-1),d=Math.floor((k*7%N)/N*M*.36),edge=k===0||k===N-1||k%13===6;g.beginPath();
+      for(let i=d;i<=M;i++)at(u,i/M,0,i===d);
+      ink(edge?.6:.19*Math.min(1.8,36/N),edge?.2:0,edge?1.3:1)}
+    if(det>.7)for(let j=0;j<7;j++){g.beginPath();for(let i=0;i<=20;i++)at(i/20,.5+j*.075,Math.sin(i*.3+time*.7+j)*.05,!i);ink(.3,.12,1)}
+  }
+  function middle(){for(let k=0;k<2;k++){g.beginPath();
+    for(let i=0;i<=60;i++){const q=i/30-1;pt(Math.abs(q)*R0,(q<0?Math.PI:0)+rot*.6+.55+(1-Math.abs(q))*1.5+Math.sin(q*5+time*.6+k)*.05*A,!i)}
+    ink(.26-k*.08,.2,1)}}
   function draw(now){
     requestAnimationFrame(draw);
     const dt=Math.min(.05,(now-prev)/1000);prev=now;
@@ -1436,20 +1446,39 @@ const calm=matchMedia("(prefers-reduced-motion: reduce)");
     if(el.dataset.state!==st){el.dataset.state=st;if(s)status(ORB[st]||"")}
     v=Math.min(1,v);lv+=(v-lv)*(1-Math.exp(-dt*(v>lv?22:6)));if(s)s.lv=lv; // monte vite, redescend en douceur
     const P=PAL[st],e=1-Math.exp(-dt*5);
-    for(let i=0;i<3;i++)for(let j=0;j<3;j++)cur[i][j]+=(P[i][j]-cur[i][j])*e;
-    speed+=(P[3]-speed)*e;time+=dt*(calm.matches?.05:speed+lv*1.6);
-    if(!U)return;
-    const px=Math.round(el.clientWidth*Math.min(2,devicePixelRatio));if(!px)return;
-    if(cv.width!==px){cv.width=cv.height=px;gl.viewport(0,0,px,px)}
-    gl.uniform2f(U.r,px,px);gl.uniform1f(U.t,time);gl.uniform1f(U.l,calm.matches?lv*.3:lv);
-    gl.uniform3fv(U.a,cur[0]);gl.uniform3fv(U.b,cur[1]);gl.uniform3fv(U.c,cur[2]);gl.drawArrays(gl.TRIANGLES,0,3);
+    for(let i=0;i<3;i++)cur[i]+=(P[0][i]-cur[i])*e;
+    for(let i=0;i<4;i++)p[i]+=(P[i+1]-p[i])*e;
+    const slow=calm.matches?.05:1;
+    time+=dt*slow*(p[0]+lv*1.4);if(!f.down)rot+=dt*(p[3]*slow+spin);spin*=Math.exp(-dt*1.6);
+    f.k+=(f.to-f.k)*(1-Math.exp(-dt*9));A=p[1];
+    waves=waves.map(o=>o+dt*1.5).filter(o=>o<1.5);
+    const w=Math.round(el.clientWidth*Math.min(2,devicePixelRatio));if(!w)return;
+    if(w!==px){px=cv.width=cv.height=w;halo.width=halo.height=Math.max(16,w>>2)}
+    det=el.clientWidth>150?1:.5;R=px*.41;
+    g.globalCompositeOperation="source-over";g.clearRect(0,0,px,px);g.globalCompositeOperation="lighter";g.lineJoin="round";
+    ring();veil(2.75,0,.62);veil(2.75+Math.PI,2.3,.66);middle();
+    // Halo : copie réduite, rajoutée en l'agrandissant.
+    h.imageSmoothingQuality="high";h.globalCompositeOperation="copy";h.drawImage(cv,0,0,halo.width,halo.height);
+    g.globalAlpha=.55+lv*.4;g.drawImage(halo,0,0,px,px);g.globalAlpha=1;
   }
+  // Doigt et souris : les fils s'écartent, glisser fait tourner, un appui simple garde son rôle.
+  const where=e=>{const b=el.getBoundingClientRect(),k=b.width*.41;return[(e.clientX-b.left-b.width/2)/k,(e.clientY-b.top-b.height/2)/k]};
+  el.addEventListener("pointerdown",e=>{if(small())return;const[x,y]=where(e);Object.assign(f,{x,y,to:1.3,down:true,a:Math.atan2(y,x),path:0});spin=0;if(!calm.matches)waves.push(0)});
+  addEventListener("pointermove",e=>{if(small())return;const[x,y]=where(e);
+    if(f.down){let d=Math.atan2(y,x)-f.a;if(d>Math.PI)d-=TAU;if(d<-Math.PI)d+=TAU;f.path+=Math.hypot(x-f.x,y-f.y);
+      if(Math.hypot(x,y)>.15){rot+=d;spin=spin*.7+d*5}f.a+=d}
+    else f.to=e.pointerType==="mouse"&&Math.hypot(x,y)<1.25?.7:0;
+    f.x=x;f.y=y},{passive:true});
+  const up=()=>{f.down=false;f.to=0};
+  addEventListener("pointerup",up);addEventListener("pointercancel",up);
+  el.addEventListener("click",e=>{if(f.path>.25&&!small()){e.stopImmediatePropagation();e.preventDefault()}f.path=0},true);
   requestAnimationFrame(draw);
 })();
 
 /* ---------- Attention : ne répondre que lorsqu'on s'adresse à lui ---------- */
 // Après chaque réponse, on peut enchaîner sans redire « Clint » pendant ce délai.
-const FOLLOW=8000,TAP=15000;
+// En discussion pure, on laisse le temps de réfléchir ; à l'écran ou à la caméra, le délai reste court.
+const FOLLOW=8000,FOLLOW_TALK=30000,TAP=15000;
 // « Salut, Marine » : la phrase s'adresse à quelqu'un d'autre. La transcription met une majuscule aux prénoms.
 const other=t=>{const m=/^\s*(?:salut|bonjour|bonsoir|coucou|hello|all[oô]|hé|hey|dis|merci|au revoir)[ ,!]+(\p{Lu}\p{Ll}+)/iu.exec(t);return !!m&&/^\p{Lu}/u.test(m[1])&&!NAME.test(flat(t))};
 // Rend la parole à la pièce : la réponse en cours est coupée et rien n'est noté.
@@ -1508,7 +1537,7 @@ function heard(s,t){
 function turnDone(s){
   if(listening(s)&&!s.auto)s.at=Date.now();
   s.auto=false;
-  if(listening(s)&&s.spoke)s.until=Date.now()+Math.max(0,s.playAt-s.ac.currentTime)*1000+FOLLOW;
+  if(listening(s)&&s.spoke)s.until=Date.now()+Math.max(0,s.playAt-s.ac.currentTime)*1000+(s.kind==="talk"?FOLLOW_TALK:FOLLOW);
   if(listening(s)){s.buf=[];s.text=""}else s.doneAt=Date.now();
   s.open=false;s.spoke=false;
 }
@@ -1526,7 +1555,7 @@ function connect(s){
       model:"models/"+($("model").value.trim()||DEFAULT_MODEL),generationConfig:g,
       systemInstruction:{parts:[{text:prompt(s)}]},tools:TOOLS,
       // Déclenchement moins sensible aux bruits et aux voix lointaines.
-      ...(s.vad?{realtimeInputConfig:{automaticActivityDetection:{startOfSpeechSensitivity:"START_SENSITIVITY_LOW"}}}:{}),
+      ...(s.vad?{realtimeInputConfig:{automaticActivityDetection:{startOfSpeechSensitivity:"START_SENSITIVITY_LOW",...(s.kind==="talk"?{silenceDurationMs:500}:{})}}}:{}),
       inputAudioTranscription:{},outputAudioTranscription:{},
       contextWindowCompression:{slidingWindow:{}},
       sessionResumption:s.handle?{handle:s.handle}:{}
@@ -1729,6 +1758,32 @@ async function boot(){
   }catch{}
   if(!S&&!$("goTalk").disabled&&$("auto").checked&&$("key").value&&!document.hidden){$("ok").checked=true;start("talk")}
 }
+// Essai d'une voix dans les réglages : une session courte, sans micro.
+let trying=null;
+function stopTry(){const t=trying;trying=null;if(!t)return;clearTimeout(t.to);try{t.ws.close()}catch{}t.ac.close().catch(()=>{});$("tryVoice").textContent="Écouter cette voix"}
+$("tryVoice").onclick=()=>{
+  if(trying)return stopTry();
+  const say=x=>$("tryMsg").textContent=x,key=$("key").value.trim();
+  if(!key)return say("Colle d'abord ta clé API plus haut.");
+  if(S)return say("Arrête d'abord la discussion en cours.");
+  const name=$("voice").value,ac=new (window.AudioContext||window.webkitAudioContext)();ac.resume();
+  const t=trying={ac,at:0,got:false,ws:new WebSocket(ENDPOINT+encodeURIComponent(key))};
+  const over=x=>{if(trying===t){stopTry();say(x)}};
+  $("tryVoice").textContent="Arrêter";say("Connexion…");t.to=setTimeout(()=>over("Pas de réponse de Google. Réessaie."),20000);
+  t.ws.onopen=()=>t.ws.send(JSON.stringify({setup:{model:"models/"+($("model").value.trim()||DEFAULT_MODEL),generationConfig:{responseModalities:["AUDIO"],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:name}}}},systemInstruction:{parts:[{text:"Tu parles français, comme à l'oral, avec chaleur et naturel."}]}}}));
+  t.ws.onmessage=async e=>{
+    const raw=typeof e.data==="string"?e.data:await e.data.text();if(trying!==t)return;
+    let m;try{m=JSON.parse(raw)}catch{return}
+    if(m.setupComplete)return t.ws.send(JSON.stringify({realtimeInput:{text:"Dis exactement : Salut, c'est Clint. Alors, on attaque par quoi aujourd'hui ?"}}));
+    for(const q of m.serverContent?.modelTurn?.parts||[])if(q.inlineData?.data){
+      const d=Uint8Array.from(atob(q.inlineData.data),c=>c.charCodeAt(0)),i=new Int16Array(d.buffer),b=ac.createBuffer(1,i.length,24000),c=b.getChannelData(0);
+      for(let k=0;k<i.length;k++)c[k]=i[k]/32768;
+      const n=ac.createBufferSource();n.buffer=b;n.connect(ac.destination);t.at=Math.max(ac.currentTime+.05,t.at);n.start(t.at);t.at+=b.duration;t.got=true;say("Tu entends "+name+".")}
+    if(m.serverContent?.turnComplete){clearTimeout(t.to);t.to=setTimeout(()=>over("C'était "+name+". Appuie sur Enregistrer pour la garder."),Math.max(0,t.at-ac.currentTime)*1000+300)}
+  };
+  t.ws.onclose=e=>{if(trying===t&&!t.got)over("Voix refusée ou connexion coupée."+(e.reason?" Détail : "+e.reason.slice(0,160):""))};
+};
+$("cfg").addEventListener("close",stopTry);$("voice").addEventListener("change",()=>{stopTry();$("tryMsg").textContent="Elle change au prochain démarrage de la discussion."});
 const showVer=()=>$("ver").textContent="Voix : "+$("voice").selectedOptions[0].textContent+" · version "+VERSION;
 $("voice").addEventListener("change",showVer);showVer();
 projDraw();
