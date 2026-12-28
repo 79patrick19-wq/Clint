@@ -63,6 +63,9 @@ textarea{min-height:128px;resize:none;field-sizing:content;max-height:40vh;displ
 #liveSlot{width:210px;height:210px;margin:-10px 0 -16px}
 #cap{width:100%;max-width:560px;height:4.05em;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;text-align:center;font-size:1.2rem;line-height:1.35;margin-bottom:18px;text-wrap:pretty}
 #cap.me{color:var(--sub)}
+/* Textes masqués : il ne reste que l'orbe, les boutons et les messages utiles (connexion, pause, micro coupé, son bloqué). */
+.sanstexte #live #cap{height:auto;margin-bottom:34px}.sanstexte #live #cap:has(span:empty){margin-bottom:18px}
+.sanstexte #status.routine{display:none}
 .bar{display:flex;gap:10px;align-items:center;width:100%;max-width:460px}
 .bar .main{flex:1;padding:0 12px}
 #mic[aria-pressed=true]{background:var(--ink);color:var(--bg)}
@@ -195,6 +198,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   <p id="need" role="alert" hidden>Colle ta clé API Gemini pour commencer.</p>
   <div><label class="lab" for="key">Clé API Gemini</label><input id="key" type="password" autocomplete="off" spellcheck="false">
   <p class="help">Gardée dans ce navigateur, envoyée uniquement à Google. À ne pas saisir sur un appareil partagé.</p></div>
+  <label class="consent"><input id="txt" type="checkbox" role="switch"><span><strong style="color:var(--ink)">Afficher les textes pendant la discussion.</strong> Éteint, il ne reste que l'orbe et les boutons. Tout reste lisible dans le Journal.</span></label>
   <label class="consent"><input id="auto" type="checkbox" role="switch"><span><strong style="color:var(--ink)">Discuter dès l'ouverture.</strong> Le micro s'active tout seul quand tu ouvres Clint, sans caméra. En offre gratuite, Google peut utiliser le son : ne dis aucune donnée client ou interne.</span></label>
   <label class="consent" id="calRow" hidden><input id="cal" type="checkbox" role="switch"><span><strong style="color:var(--ink)">Lire mon agenda Google.</strong> Quand tu l'interroges, les titres, horaires et lieux demandés sont envoyés à Google Gemini. Les agendas professionnels Microsoft ne sont pas lus.</span></label>
   <div><label class="lab" for="attn">Quand Clint répond</label>
@@ -299,7 +303,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 const $=id=>document.getElementById(id);
 const APP=window.ClintApp||null; // présent seulement dans l'appli Android
 const ENDPOINT="wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=";
-const VERSION=31;
+const VERSION=32;
 const DEFAULT_MODEL="gemini-4-live";
 const store={get(k,d){try{return localStorage.getItem("cp_"+k)??d}catch{return d}},set(k,v){try{localStorage.setItem("cp_"+k,v)}catch{}}};
 
@@ -337,7 +341,7 @@ $("scrHelp").textContent=APP?"Clint devient une bulle et voit l'écran que tu pa
 /* ---------- État ---------- */
 let S=null; // session en cours
 let wake=null;
-const status=t=>$("status").textContent=t;
+const status=t=>{const e=$("status");e.textContent=t;e.classList.toggle("routine",!t||["ecoute","veille","analyse","parle"].some(k=>ORB[k]===t))};
 function fail(t){if(t&&APP&&document.documentElement.classList.contains("bulle"))APP.toast(t.split("\n")[0]);$("err").textContent=t;$("err").hidden=!t}
 
 function prompt(s){
@@ -1346,7 +1350,7 @@ function log(who,text,fresh){
     lastP=document.createElement("span");p.append(b,lastP);L.append(p);lastWho=who;
   }
   lastP.textContent+=text;
-  if(who==="Moi"||who==="Clint")$("cap").firstChild.textContent=lastP.textContent;$("cap").classList.toggle("me",who==="Moi");
+  if($("txt").checked&&(who==="Moi"||who==="Clint"))$("cap").firstChild.textContent=lastP.textContent;$("cap").classList.toggle("me",who==="Moi");
 }
 $("copy").onclick=async()=>{
   const t=[...$("log").querySelectorAll("[data-l]")].map(p=>p.firstChild.textContent+" : "+p.lastChild.textContent).join("\n");
@@ -1748,6 +1752,9 @@ function end(){
 $("goCam").onclick=()=>start("cam");
 $("goScr").onclick=()=>start("scr");
 $("goTalk").onclick=()=>start("talk");
+const txtUI=()=>document.documentElement.classList.toggle("sanstexte",!$("txt").checked);
+$("txt").checked=store.get("txt","0")==="1";txtUI();
+$("txt").onchange=()=>{store.set("txt",$("txt").checked?"1":"0");txtUI()};
 $("auto").checked=store.get("auto","0")==="1";
 $("auto").onchange=()=>store.set("auto",$("auto").checked?"1":"0");
 // Agenda : lecture désactivée au départ, et seulement dans l'appli.
