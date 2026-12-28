@@ -299,7 +299,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 const $=id=>document.getElementById(id);
 const APP=window.ClintApp||null; // présent seulement dans l'appli Android
 const ENDPOINT="wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=";
-const VERSION=30;
+const VERSION=31;
 const DEFAULT_MODEL="gemini-4-live";
 const store={get(k,d){try{return localStorage.getItem("cp_"+k)??d}catch{return d}},set(k,v){try{localStorage.setItem("cp_"+k,v)}catch{}}};
 
@@ -1365,12 +1365,13 @@ const WORKLET=`class C extends AudioWorkletProcessor{
   return true}}
 registerProcessor("cap",C)`;
 function b64(buf){const u=new Uint8Array(buf);let s="";for(let i=0;i<u.length;i++)s+=String.fromCharCode(u[i]);return btoa(s)}
+const ALIVE=.0008,LEAD=.15;
 function play(s,data){
   const bin=atob(data),n=bin.length>>1;if(n<=2)return;
   const buf=s.ac.createBuffer(1,n,24000),ch=buf.getChannelData(0);
   for(let i=0;i<n;i++){let v=bin.charCodeAt(2*i)|(bin.charCodeAt(2*i+1)<<8);if(v>32767)v-=65536;ch[i]=v/32768}
   const src=s.ac.createBufferSource();src.buffer=buf;src.connect(s.an);
-  s.playAt=Math.max(s.playAt,s.ac.currentTime+.06);src.start(s.playAt);s.playAt+=buf.duration;
+  s.playAt=Math.max(s.playAt,s.ac.currentTime+(s.srcs.size?.03:LEAD));src.start(s.playAt);s.playAt+=buf.duration;
   s.srcs.add(src);src.onended=()=>s.srcs.delete(src);
 }
 function hush(s){for(const x of s.srcs){try{x.stop()}catch{}}s.srcs.clear();s.playAt=0}
@@ -1504,7 +1505,7 @@ function wakeUp(s){
 }
 // Sans échange pendant un moment, le micro est rendu au téléphone : plus aucun son ne part chez Google.
 function pause(s){
-  s.paused=true;s.mic=0;s.buf=[];s.text="";s.doneAt=0;s.until=0;s.open=false;
+  s.paused=true;s.alive.gain.value=0;s.mic=0;s.buf=[];s.text="";s.doneAt=0;s.until=0;s.open=false;
   send(s,{realtimeInput:{audioStreamEnd:true}});
   s.src.disconnect();s.src.mediaStream.getTracks().forEach(t=>t.stop());s.streams=s.streams.filter(x=>x!==s.src.mediaStream);
   if(s.kind==="talk"){const w=s.ws;s.ws=null;s.ready=false;w?.close()}
@@ -1517,7 +1518,7 @@ async function resume(s){
   try{
     const a=await navigator.mediaDevices.getUserMedia(MIC);
     if(S!==s){a.getTracks().forEach(t=>t.stop());return}
-    listen(s,a);s.paused=false;s.muted=false;s.at=Date.now();s.until=s.at+TAP;
+    listen(s,a);s.alive.gain.value=ALIVE;s.paused=false;s.muted=false;s.at=Date.now();s.until=s.at+TAP;
     micUI(false);APP?.paused?.(false);lockScreen();
   }catch(e){
     if(S===s){end();fail("Le micro n'a pas pu se rallumer. Relance la discussion.\nDétail : "+e.message)}
@@ -1555,18 +1556,20 @@ function connect(s){
       model:"models/"+($("model").value.trim()||DEFAULT_MODEL),generationConfig:g,
       systemInstruction:{parts:[{text:prompt(s)}]},tools:TOOLS,
       // Déclenchement moins sensible aux bruits et aux voix lointaines.
-      ...(s.vad?{realtimeInputConfig:{automaticActivityDetection:{startOfSpeechSensitivity:"START_SENSITIVITY_LOW",...(s.kind==="talk"?{silenceDurationMs:500}:{})}}}:{}),
+      ...(s.vad?{realtimeInputConfig:{automaticActivityDetection:{startOfSpeechSensitivity:"START_SENSITIVITY_LOW",...(s.kind==="talk"?{silenceDurationMs:800}:{})}}}:{}),
       inputAudioTranscription:{},outputAudioTranscription:{},
       contextWindowCompression:{slidingWindow:{}},
       sessionResumption:s.handle?{handle:s.handle}:{}
     }}));
   };
-  ws.onmessage=async e=>{
+  // Un message à la fois : un petit ne peut pas doubler un gros morceau de voix.
+  let line=Promise.resolve();
+  ws.onmessage=e=>{line=line.then(async()=>{
     const raw=typeof e.data==="string"?e.data:await e.data.text();
     if(S!==s||s.ws!==ws)return;
     let m;try{m=JSON.parse(raw)}catch{return}
     receive(s,m);
-  };
+  }).catch(x=>console.error(x))};
   ws.onclose=e=>{if(S===s&&s.ws===ws)closed(s,e)};
 }
 
@@ -1692,6 +1695,8 @@ async function start(kind){
     s.vol=s.ac.createGain();s.vol.gain.value=+$("vol").value||1;
     const lim=s.ac.createDynamicsCompressor();lim.threshold.value=-8;lim.knee.value=6;lim.ratio.value=16;lim.attack.value=.003;lim.release.value=.15;
     s.an.connect(s.vol).connect(lim).connect(s.ac.destination);
+    // Son inaudible permanent : sans lui, le haut-parleur ou l'oreillette s'endort dans les silences et mange le début de la phrase suivante.
+    const hum=s.ac.createOscillator();s.alive=s.ac.createGain();hum.frequency.value=30;s.alive.gain.value=ALIVE;hum.connect(s.alive).connect(s.ac.destination);hum.start();
     const v=kind==="talk"||kind==="app"?null:kind==="scr"
       ?await navigator.mediaDevices.getDisplayMedia({video:{frameRate:5},audio:false})
       :await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}}});
